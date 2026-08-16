@@ -27,7 +27,14 @@ export async function POST(req: NextRequest) {
 
   const { id: playerId } = await getOrCreatePlayerId();
 
-  const form = await req.formData();
+  // formData() throws outright on a bodyless or non-multipart request, which
+  // surfaced as a 500 rather than a 400 when probed directly.
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "expected multipart form data" }, { status: 400 });
+  }
   const file = form.get("file");
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "no file" }, { status: 400 });
