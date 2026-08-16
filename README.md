@@ -1,43 +1,153 @@
 # Nemesis Hunt
 
-Duck Hunt, but the ducks are your friends (pigeon edition).
+Duck Hunt, but the ducks are your friends. A mobile-first canvas shooter where
+black crows carry the faces of people you know, and you stand in a field with a
+shotgun doing something about it.
+
+**Play: https://nemesis-hunt.vercel.app**
+
+---
 
 ## Run locally
-```
+
+```bash
 npm install
 npm run dev
 ```
-Open http://localhost:3000
 
-## Deploying to Vercel
-1. Push this repo to GitHub, import into Vercel.
-2. **Storage**: `src/lib/db.ts` currently uses a local JSON file (`data/db.json`) — this works for `npm run dev` but Vercel's serverless filesystem is read-only/ephemeral, so scores/sets/unlocks won't persist in production as-is.
-   - Provision **Vercel Postgres** (or Vercel KV) from your project's Storage tab.
-   - Replace the functions in `src/lib/db.ts` with real queries — the function signatures (`addScore`, `getTopScores`, `saveSet`, `getSetsForPlayer`, `deleteSet`, `getUnlockState`, `setUnlockState`) are the only thing the rest of the app touches, so this is a contained swap.
-3. **Custom character / custom nemesis photos**: currently held as data URLs (in-memory for the custom character, or saved directly into a Set's JSON for custom nemeses) — per "no localStorage" they don't use browser storage, but they also aren't durable across a real deploy without a backend. To persist across sessions/devices, wire uploads to **Vercel Blob** and store the resulting URL via the same `db.ts` layer.
-4. No env vars required for the current JSON-file version. Once you add Postgres/Blob, Vercel auto-injects the connection env vars for you.
+Open http://localhost:3000. It runs with no configuration — the data layer falls
+back to a local JSON file (`data/db.json`) when no database is configured, so
+scores, Sets and unlocks all work offline. Custom-Set photos fall back to data
+URLs in the same situation.
 
-## What's built
-- Character select (Funny, Aah aah aahyeshaah, secret Krishna, + Custom upload) with abilities
-- Custom character creator: upload → auto-suggested circular crop → drag to nudge → confirm → pick ability
-- 6 nemesis types (pigeon body + your friends' faces), difficulty-scaled behavior
-- "Challenge the Gooners" unlockable Nightmare-difficulty set with its own dog cameo and Krishna's Gun-Jamming
-- Unlock system: 50x Normal streak OR 5x quick start/quit, poetic hint on locked items
-- Dog cameo: random side + upside-down spawn, hit-state photo + speech bubble
-- Per-difficulty leaderboard, Set builder/saver with a 6-slot custom nemesis uploader (each slot labeled with its generic behavior name/hint so it's clear what you're replacing)
-- Round win condition: survive the difficulty's time threshold AND reach its kill threshold (see `WIN_CONDITIONS` in `src/lib/gameConfig.ts`) — Easy 15 kills/60s, Normal 25/90s, Hard 40/120s, Nightmare 60/150s. Tune freely.
-- Full audio trigger map (time stop, hits, misses, streaks, death, ability use, game start, unlock, round win)
+To run against a real backend, create `.env.local`:
 
-## Known simplifications (by design, given scope)
-- The "5x start/end" unlock gesture is approximated as: game ended with 0 score, 5 times in a row.
-- Face cropping is a manual-nudge circular crop (auto-centered), not ML face detection — reliable and fast; can be upgraded to `face-api.js` later for true auto-detect.
-- Four "generic" sound effects (game start, regular hit, unlock, round win) are simple synthesized tones (`public/audio/*.wav`, generated with a small Python script — see bottom of this file), not recorded/produced audio. Functional placeholders — swap the files for real SFX whenever you want, same filenames.
-- Custom-nemesis 6-slot uploader (Set builder) stores uploaded photos as data URLs directly inside the Set — fine for the local JSON store, but will bloat a Postgres row; move these to Vercel Blob when you wire up real storage.
-- Character-select and win-condition sounds currently reuse the synthesized `hit-generic.wav`/`round-win.wav` tones as stand-ins for "gunshot" and "party poppers + trumpet" respectively — no real gunshot/fanfare audio has been sourced yet.
-
-## Regenerating the placeholder tones
-```python
-# see the tone generator used for public/audio/game-start.wav,
-# hit-generic.wav, unlock.wav, round-win.wav — plain stdlib `wave` + `math`,
-# no external audio libraries needed.
 ```
+NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable key>
+SUPABASE_SERVICE_ROLE_KEY=<secret key>       # server only, never NEXT_PUBLIC_
+```
+
+then run `supabase/schema.sql` in the Supabase SQL editor. Restart the dev
+server afterwards — Next only reads env files at startup.
+
+---
+
+## The game
+
+**Six nemesis types**, each a fixed behaviour, told apart in flight only by the
+coloured ring around the face:
+
+| Type | Ring | Behaviour |
+| --- | --- | --- |
+| Cardboard Cutout | grey | Barely moves |
+| Zoomer | blue | Fast |
+| Boomer | purple | Slow |
+| Beef Enjoyer | red | Charges the player after a delay — the only thing that can kill you directly |
+| Big Mood | amber | Giant, takes several hits |
+| Buzzkill | green | Steals an ability and slows your fire rate if not shot in time |
+
+**Four characters**, three fixed and one you upload. Each has an ability that is
+*earned*: kills fill a charge meter, and a full charge buys one use.
+
+| Ability | Effect |
+| --- | --- |
+| Time Stop | Freezes everything for 15s |
+| Extra Life | Spends a charge to revive you automatically |
+| Double Shot | Two bullets per tap for 12s |
+| Segregation | Locks nemeses into three fixed lanes for 20s |
+
+Charge cost scales with difficulty: 6 kills on Easy, 10 on Normal, 15 on Hard,
+22 on Nightmare.
+
+**Losing lives.** Three lives. You lose one when a Beef Enjoyer's charge reaches
+you, or when you burn through your miss allowance — 3 misses on Easy, 2 on
+Normal, 1 on Hard, and 3 again on Nightmare, which is punishing enough already.
+
+**Winning** means surviving the difficulty's time threshold *and* hitting its
+kill threshold (`WIN_CONDITIONS` in `src/lib/gameConfig.ts`).
+
+**Time of day** — day, evening or night, switchable between games. Night swaps
+the crows for bats and the distant birds for a colony of them.
+
+**Custom Mode** lets you build a Set: pick a character and difficulty, then
+upload your own face into any of the six behaviour slots. Saved Sets get a share
+code (`HUNT-7K2M`).
+
+**Challenge the Gooners** is an unlockable Set on forced Nightmare, with its own
+dog cameo that quotes each Gooner's own line, and a Gun-Jamming special that can
+disable your shooting outright. Unlocks alongside the secret Krishna character
+via a 50x streak on Normal, or five consecutive zero-score games.
+
+There is also an easter egg on the title screen. You'll find it.
+
+---
+
+## How it's built
+
+Plain canvas 2D — no game library. The drawing is split by subject so each piece
+is readable on its own:
+
+| Module | Responsibility |
+| --- | --- |
+| `src/components/Game.tsx` | Game loop, input, collision, state |
+| `src/lib/scenery.ts` | Sky, hills, trees, bushes, grass, livestock, wildlife, across three times of day |
+| `src/lib/bird.ts` | The nemesis crow/bat, and the saboteur's steal effect |
+| `src/lib/hunter.ts` | The player figure, gun geometry, bullets and smoke |
+| `src/lib/dog.ts` | The dog cameo |
+| `src/lib/audio.ts` | Single-channel audio with a priority hierarchy |
+| `src/lib/db.ts` | The only file that knows where data lives |
+| `src/lib/gameConfig.ts` | Every tunable number in the game |
+
+Two design points worth knowing before changing things:
+
+- **Scenery is seeded and baked.** Static layers are drawn once into an
+  offscreen canvas per size/time-of-day change and blitted each frame; only
+  things that move are redrawn. Layout comes from a seeded PRNG, so it never
+  reshuffles between frames.
+- **One sound plays at a time**, with an explicit hierarchy: Time Stop > laugh >
+  aggressive charge > saboteur > everything else. Lower tiers are dropped rather
+  than queued, because a cue arriving two seconds late is worse than no cue.
+
+---
+
+## Deploying
+
+1. Push to GitHub and import the repo into Vercel. Framework settings are
+   auto-detected.
+2. Add the three environment variables above under **Settings → Environment
+   Variables**, ticking Production, Preview and Development.
+3. Deploy. Every push to `main` deploys automatically after that.
+
+If the env vars are missing the site still builds, but `db.ts` falls back to the
+JSON file — which on Vercel is read-only and wiped between invocations, so
+scores appear to save and then vanish. It fails quietly, so check the
+leaderboard after your first deploy.
+
+---
+
+## Adding your own assets
+
+See [ASSETS.md](ASSETS.md) — it covers every folder, the sizes to use, and the
+gotchas (photos are centre-cropped to squares; filename case matters on Linux;
+assets are cached for a year, so rename rather than overwrite).
+
+---
+
+## Known gaps
+
+- **Score submissions are only sanity-checked**, not verified. The server
+  rejects impossible numbers — score beyond what those kills can be worth, more
+  kills than the fire rate allows — but anyone willing to craft a request can
+  still post a fake score. Fine for a game you share with friends; not a
+  competitive ladder.
+- **Identity is a cookie.** Clearing cookies or switching device means starting
+  over: new unlocks, new Sets.
+- **A nemesis escaping off-screen costs nothing** — only your own missed shots
+  and the aggressive charger can take a life.
+- **The tuning is barely playtested.** Spawn weights, charge costs, miss
+  allowances and win thresholds are considered guesses.
+- Four sound effects (`game-start.wav`, `hit-generic.wav`, `unlock.wav`,
+  `round-win.wav`) are synthesized placeholder tones, not real audio.
+- If an upload succeeds but saving the Set then fails, that photo is orphaned in
+  storage. Rare, and small.

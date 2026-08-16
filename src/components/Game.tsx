@@ -9,7 +9,11 @@ import {
   DIFFICULTY_SPEED,
   GIANT_HITS_REQUIRED,
   MAX_CONCURRENT,
+  DOG_QUOTE_EVERY,
   MISSES_PER_LIFE,
+  MISS_FORGIVE_MS,
+  STREAK_BREAK_ANNOUNCE_AT,
+  streakMultiplier,
   SABOTEUR_TRIGGER_SECONDS,
   SPAWN_INTERVAL_MS,
   SPAWN_WEIGHTS,
@@ -105,8 +109,6 @@ export default function Game({
   const sceneryRef = useRef<Scenery | null>(null);
   const stealBoltRef = useRef<StealBolt | null>(null);
   const dogRef = useRef<DogCameo | null>(null);
-  // Running tally of hits per Gooner type, for their quote cadence
-  const goonerHitsRef = useRef<Record<string, number>>({});
   // Where the shotgun is pointing. Starts aimed up-field so the hunter isn't
   // stood there with the barrel flat before the first shot.
   const aimRef = useRef<{ x: number; y: number } | null>(null);
@@ -125,6 +127,10 @@ export default function Game({
   const doubleBulletsUntilRef = useRef(0);
   const chargeRef = useRef(0);
   const missesRef = useRef(0);
+  const lastMissAtRef = useRef(0);
+  const streakRefLive = useRef(0); // read inside handleShoot, which setStreak can't
+  const hitCounterRef = useRef(0); // every Nth hit triggers a dog quote
+  const floatersRef = useRef<{ x: number; y: number; text: string; born: number }[]>([]);
   const extraLifeUsedRef = useRef(false);
   const stolenAbilityUntilRef = useRef(0);
   const killCountRef = useRef(0);
@@ -137,6 +143,8 @@ export default function Game({
   // Kills banked toward the next ability use
   const [charge, setCharge] = useState(0);
   const [misses, setMisses] = useState(0);
+  const [streakBanner, setStreakBanner] = useState<string | null>(null);
+  const [missWarning, setMissWarning] = useState(false);
   // When the active ability expires, so the HUD can count it down
   const [abilityUntil, setAbilityUntil] = useState(0);
   const [nowTick, setNowTick] = useState(0);
@@ -158,8 +166,9 @@ export default function Game({
   const maxConcurrent = MAX_CONCURRENT[difficulty];
   const spawnInterval = SPAWN_INTERVAL_MS[difficulty];
   const chargeNeeded = ABILITY_CHARGE_KILLS[difficulty];
-  const missesAllowed = MISSES_PER_LIFE[difficulty];
+  const missesAllowed = MISSES_PER_LIFE;
   const abilityReady = charge >= chargeNeeded;
+  const multiplier = streakMultiplier(streak);
 
   // One sound at a time, app-wide — see lib/audio.ts
   const play = useCallback(
@@ -411,19 +420,30 @@ export default function Game({
           const dy = point.y - n.y;
           if (Math.sqrt(dx * dx + dy * dy) <= n.size) {
             hitSomething = true;
+            // Landing a shot forgives the misses that came before it, so the
+            // meter tracks a bad *run* rather than accumulating all round.
+            if (missesRef.current !== 0) {
+              missesRef.current = 0;
+              setMisses(0);
+              setMissWarning(false);
+            }
             n.hitsTaken += 1;
             play(AUDIO.hitGeneric, 0.5);
             spawnPuffs(puffsRef.current, point.x, point.y, 5, "dust", now);
 
-            // Every third hit on that Gooner *across the round*, not on that
-            // one bird: every type except Big Mood dies in a single hit, so
-            // `n.hitsTaken % 3` could only ever fire for the giant — which is
-            // why the quotes never showed up.
-            if (isGooners && n.def.speechBubble) {
-              const seen = (goonerHitsRef.current[n.type] ?? 0) + 1;
-              goonerHitsRef.current[n.type] = seen;
-              if (seen % 3 === 0) triggerDogCameo("gooners-quote", n.def.speechBubble);
+            // Every hit counts toward the streak — a Big Mood that takes four
+            // shots now rewards all four, not just the one that downs it.
+            streakRefLive.current += 1;
+            setStreak(streakRefLive.current);
+
+            // Every Nth hit, the dog quotes whatever that nemesis says. Gooners
+            // have their own lines; everyone else falls back to their blurb.
+            hitCounterRef.current += 1;
+            const line = n.def.speechBubble || n.def.description;
+            if (hitCounterRef.current % DOG_QUOTE_EVERY === 0 && line) {
+              triggerDogCameo("gooners-quote", line);
             }
+
             if (isGooners && n.type === "buzzkill" && n.hitsTaken === 1) {
               play(AUDIO.krishnaLaugh, 1, { priority: SOUND_PRIORITY.laugh });
             }
@@ -431,7 +451,16 @@ export default function Game({
             if (n.hitsTaken >= n.hitsRequired) {
               n.dead = true;
               killCountRef.current += 1;
-              setScore((s) => s + (n.type === "big-mood" ? 40 : n.type === "buzzkill" ? 25 : 10));
+              const base = n.type === "big-mood" ? 40 : n.type === "buzzkill" ? 25 : 10;
+              const mult = streakMultiplier(streakRefLive.current);
+              const points = base * mult;
+              setScore((s) => s + points);
+              floatersRef.current.push({
+                x: n.x,
+                y: n.y - n.size * 0.6,
+                text: mult > 1 ? `+${points}  x${mult}` : `+${points}`,
+                born: now,
+              });
 
               const win = WIN_CONDITIONS[difficulty];
               const elapsedSec = (performance.now() - startedAtRef.current) / 1000;
@@ -440,7 +469,6 @@ export default function Game({
                 setTimeout(() => endGame(true), 0);
               }
 
-              setStreak((s) => s + 1);
               // Bank the kill toward the next ability charge
               chargeRef.current = Math.min(chargeNeeded, chargeRef.current + 1);
               setCharge(chargeRef.current);
@@ -451,13 +479,30 @@ export default function Game({
       }
 
       if (!hitSomething) {
+        // Shooting at an empty sky is not a miss — there was nothing to hit,
+        // and punishing it made checking the gun cost a life.
+        const targetsUp = runtimeNemesesRef.current.some((n) => !n.dead);
+        if (!targetsUp) return;
+
+        if (streakRefLive.current >= STREAK_BREAK_ANNOUNCE_AT) {
+          setStreakBanner(`STREAK LOST - ${streakRefLive.current}`);
+        }
+        streakRefLive.current = 0;
         setStreak(0);
         triggerDogCameo("miss");
-        // Missed shots cost a life once you've burned through the allowance
+
+        // A miss decays on its own, so a bad patch spread over a minute isn't
+        // the same as fumbling three shots in a row.
+        if (now - lastMissAtRef.current > MISS_FORGIVE_MS) missesRef.current = 0;
+        lastMissAtRef.current = now;
+
         missesRef.current += 1;
         if (missesRef.current >= missesAllowed) {
           missesRef.current = 0;
+          setMissWarning(false);
           loseLife();
+        } else {
+          setMissWarning(missesRef.current === missesAllowed - 1);
         }
         setMisses(missesRef.current);
       }
@@ -622,6 +667,24 @@ export default function Game({
         }
       }
 
+      // Floating score text, so the multiplier is visible where the kill happened
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = "bold 20px Rubik, sans-serif";
+      for (const f of floatersRef.current) {
+        const age = (now - f.born) / 900;
+        if (age >= 1) continue;
+        ctx.globalAlpha = 1 - age;
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(20,10,2,0.85)";
+        ctx.fillStyle = f.text.includes("x") ? "#ffd166" : "#fff6e6";
+        const y = f.y - age * 34;
+        ctx.strokeText(f.text, f.x, y);
+        ctx.fillText(f.text, f.x, y);
+      }
+      ctx.restore();
+      floatersRef.current = floatersRef.current.filter((f) => now - f.born < 900);
+
       drawPuffs(ctx, puffsRef.current, now);
       puffsRef.current = puffsRef.current.filter((p) => now - p.born < p.life);
 
@@ -684,6 +747,12 @@ export default function Game({
     return () => clearInterval(id);
   }, [abilityUntil]);
 
+  useEffect(() => {
+    if (!streakBanner) return;
+    const t = setTimeout(() => setStreakBanner(null), 1300);
+    return () => clearTimeout(t);
+  }, [streakBanner]);
+
   // clear the sabotage banner once the bolt animation has landed
   useEffect(() => {
     if (!stealBanner) return;
@@ -710,10 +779,17 @@ export default function Game({
       {/* HUD */}
       <div className="absolute top-2 left-2 right-2 flex justify-between items-start pointer-events-none text-amber-100">
         <div className="panel-wood rounded-lg px-3 py-2 text-sm space-y-0.5">
-          <div className="font-display text-lg leading-tight">Score {score}</div>
-          <div className="text-sm font-semibold">Streak {streak}x</div>
-          <div className="text-xs text-amber-100/85">
+          <div className="font-display text-lg leading-tight">
+            Score {score}
+            {multiplier > 1 && <span className="text-amber-300"> x{multiplier}</span>}
+          </div>
+          <div className="text-sm font-semibold">
+            Streak {streak}
+            {multiplier > 1 && <span className="text-amber-300"> (x{multiplier} points)</span>}
+          </div>
+          <div className={`text-xs ${missWarning ? "text-red-300 font-bold" : "text-amber-100/85"}`}>
             Misses {misses}/{missesAllowed}
+            {missWarning ? " - last one!" : ""}
           </div>
           {/* Lives as shotgun-shell pips rather than heart emoji */}
           <div className="flex gap-1.5 pt-0.5">
@@ -789,6 +865,20 @@ export default function Game({
           )}
         </div>
       </div>
+
+      {/* Streak break: the old silent reset is what made the streak confusing */}
+      {streakBanner && (
+        <div className="absolute inset-x-0 top-1/3 flex justify-center pointer-events-none z-40">
+          <div className="panel-wood rounded-xl px-5 py-2 pop-in">
+            <span className="font-display text-xl text-red-300">{streakBanner}</span>
+          </div>
+        </div>
+      )}
+
+      {/* One miss from losing a life */}
+      {missWarning && (
+        <div className="absolute inset-0 pointer-events-none z-30 ring-8 ring-inset ring-red-600/40" />
+      )}
 
       {/* Sabotage callout, paired with the bolt drawn on the canvas */}
       {stealBanner && (

@@ -15,6 +15,10 @@ export default function SetsPage() {
   const [slots, setSlots] = useState<Record<string, CustomNemesis | undefined>>({});
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const uploadingNow = Object.values(uploading).some(Boolean);
+  const busy = uploadingNow || saving;
 
   const load = () => {
     fetch("/api/sets")
@@ -50,21 +54,46 @@ export default function SetsPage() {
     }
   };
 
+  /**
+   * Saving used to `return` silently when the name was empty and ignored the
+   * response entirely — so a player who hadn't typed a name (or who hit a
+   * server error) saw the button do absolutely nothing. Every outcome now says
+   * something.
+   */
   const createSet = async () => {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setNotice("Give your Set a name first.");
+      return;
+    }
     const customNemeses = Object.values(slots).filter(Boolean) as CustomNemesis[];
-    await fetch("/api/sets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, characterId, difficulty, customNemeses }),
-    });
-    setName("");
-    setSlots({});
-    load();
+    setSaving(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/sets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, characterId, difficulty, customNemeses }),
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        setNotice(`Could not save: ${res.status}. ${body.slice(0, 120)}`);
+        return;
+      }
+      const { set } = await res.json();
+      setNotice(set?.shareCode ? `Saved. Share code: ${set.shareCode}` : "Saved.");
+      setName("");
+      setSlots({});
+      load();
+    } catch {
+      setNotice("Could not reach the server. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const removeSet = async (id: string) => {
-    await fetch(`/api/sets?id=${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/sets?id=${id}`, { method: "DELETE" });
+    if (!res.ok) setNotice("Could not delete that Set.");
     load();
   };
 
@@ -146,13 +175,15 @@ export default function SetsPage() {
           })}
         </div>
 
-        {notice && <p className="text-xs text-amber-200">{notice}</p>}
+        {notice && (
+          <p className="wood-row px-3 py-2 text-sm text-amber-100">{notice}</p>
+        )}
         <button
           onClick={createSet}
-          disabled={Object.values(uploading).some(Boolean)}
+          disabled={busy}
           className="wood-btn wood-btn-hot w-full py-3 text-lg font-bold"
         >
-          {Object.values(uploading).some(Boolean) ? "Uploading photos…" : "Save Set"}
+          {uploadingNow ? "Uploading photos…" : saving ? "Saving…" : "Save Set"}
         </button>
       </div>
 

@@ -155,16 +155,41 @@ export const SABOTEUR_TRIGGER_SECONDS: Record<Difficulty, number> = {
 };
 
 /**
- * Missed shots tolerated per life. Nightmare is deliberately lenient — it is
- * already punishing enough through speed and crowding, and a 1-miss rule there
- * would end most runs in seconds.
+ * Missed shots tolerated per life — flat across difficulties on purpose. The
+ * per-difficulty version made Hard feel arbitrary rather than hard, and the
+ * difficulty already expresses itself through speed, crowding and trigger
+ * timings.
+ *
+ * Three things soften it: a hit clears the meter, a miss expires on its own
+ * after MISS_FORGIVE_MS, and shots at an empty sky aren't counted at all.
  */
-export const MISSES_PER_LIFE: Record<Difficulty, number> = {
-  easy: 3,
-  normal: 2,
-  hard: 1,
-  nightmare: 3,
-};
+export const MISSES_PER_LIFE = 6;
+
+/** A miss this old no longer counts — the meter tracks a bad run, not a tally. */
+export const MISS_FORGIVE_MS = 20000;
+
+/**
+ * Streak thresholds and the score multiplier each one buys. The multiplier is
+ * the point of the streak: before this, streak was a number that went up and
+ * silently vanished, which is what made it confusing.
+ */
+export const STREAK_MULTIPLIERS: { at: number; multiplier: number }[] = [
+  { at: 30, multiplier: 5 },
+  { at: 20, multiplier: 4 },
+  { at: 10, multiplier: 3 },
+  { at: 5, multiplier: 2 },
+  { at: 0, multiplier: 1 },
+];
+
+export function streakMultiplier(streak: number): number {
+  return STREAK_MULTIPLIERS.find((s) => streak >= s.at)?.multiplier ?? 1;
+}
+
+/** Don't shout about losing a trivial streak. */
+export const STREAK_BREAK_ANNOUNCE_AT = 3;
+
+/** Every Nth hit, the dog pops up quoting whatever that nemesis says. */
+export const DOG_QUOTE_EVERY = 3;
 
 // How many nemeses may be in the air at once, and the gap between spawns (ms).
 // Both scale with difficulty — a crowded sky is most of what makes it hard.
