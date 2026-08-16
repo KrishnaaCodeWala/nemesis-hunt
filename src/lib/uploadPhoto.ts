@@ -71,7 +71,13 @@ export async function uploadPhoto(file: File): Promise<UploadResult> {
   try {
     const form = new FormData();
     form.append("file", new File([blob], "nemesis.jpg", { type: "image/jpeg" }));
-    const res = await fetch("/api/upload", { method: "POST", body: form });
+    // Timeout, so a stalled upload on a bad mobile connection can't leave the
+    // Save button disabled forever — it falls back to a local copy instead.
+    const res = await fetch("/api/upload", {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(30000),
+    });
     if (res.ok) {
       const { url } = await res.json();
       if (url) return { sprite: url, stored: true };
