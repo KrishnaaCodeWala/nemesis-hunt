@@ -167,18 +167,64 @@ export async function getTopScores(
     .slice(0, capped);
 }
 
+const PHOTO_BUCKET = "nemesis-photos";
+
+/**
+ * Turns a public Storage URL back into its object path, or null if the URL
+ * points somewhere else (a default asset in /public, or a data URL from the
+ * offline fallback) — those must never be touched.
+ */
+function storagePathFromUrl(url: string): string | null {
+  const marker = `/storage/v1/object/public/${PHOTO_BUCKET}/`;
+  const i = url.indexOf(marker);
+  return i === -1 ? null : url.slice(i + marker.length);
+}
+
+/**
+ * Makes sure a players row exists before anything references it.
+ *
+ * `sets.owner_id` has a foreign key to `players`, and the player id is minted
+ * client-side as a cookie — so a brand-new visitor who built a Set before ever
+ * triggering an unlock write had no row, and saving failed with a foreign key
+ * violation. Cheap enough to call on every write path.
+ */
+export async function ensurePlayer(playerId: string): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from("players").upsert({ id: playerId }, { onConflict: "id", ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+/** Deletes uploaded photos that nothing references any more. */
+async function removePhotos(sprites: string[]) {
+  const sb = getSupabase();
+  if (!sb) return;
+  const paths = sprites.map(storagePathFromUrl).filter((p): p is string => Boolean(p));
+  if (paths.length === 0) return;
+  // Best-effort: a failed cleanup should never block the user's delete
+  await sb.storage.from(PHOTO_BUCKET).remove(paths);
+}
+
 /* ------------------------------------------------------------------- sets */
 
 export async function saveSet(set: Set): Promise<Set & { shareCode?: string }> {
   const sb = getSupabase();
   if (sb) {
+    await ensurePlayer(set.ownerId);
     // Only mint a share code on first save, so a set's code never changes
     const { data: existing } = await sb
       .from("sets")
-      .select("share_code")
+      .select("share_code, nemeses")
       .eq("id", set.id)
       .maybeSingle();
     const shareCode = existing?.share_code ?? makeShareCode();
+
+    // Photos swapped out during an edit would otherwise sit in the bucket forever
+    const kept = new globalThis.Set((set.customNemeses ?? []).map((n) => n.sprite));
+    const dropped = (existing?.nemeses ?? [])
+      .map((n: { sprite: string }) => n.sprite)
+      .filter((sprite: string) => !kept.has(sprite));
+    if (dropped.length) await removePhotos(dropped);
     const { data, error } = await sb
       .from("sets")
       .upsert({
@@ -238,8 +284,20 @@ export async function getSetByShareCode(code: string): Promise<Set | null> {
 export async function deleteSet(id: string, ownerId: string): Promise<void> {
   const sb = getSupabase();
   if (sb) {
+    // Read the photos before the row goes, or their paths are lost with it
+    const { data: existing } = await sb
+      .from("sets")
+      .select("nemeses")
+      .eq("id", id)
+      .eq("owner_id", ownerId)
+      .maybeSingle();
+
     const { error } = await sb.from("sets").delete().eq("id", id).eq("owner_id", ownerId);
     if (error) throw error;
+
+    if (existing?.nemeses?.length) {
+      await removePhotos(existing.nemeses.map((n: { sprite: string }) => n.sprite));
+    }
     return;
   }
   const db = ensureDb();

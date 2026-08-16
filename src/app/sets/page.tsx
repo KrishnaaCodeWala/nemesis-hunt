@@ -5,6 +5,7 @@ import Link from "next/link";
 import Scenery from "@/components/Scenery";
 import { CustomNemesis, Set } from "@/lib/types";
 import { CHARACTERS, NEMESIS_SLOT_ORDER, NEMESIS_GENERIC_INFO } from "@/lib/gameConfig";
+import { uploadPhoto } from "@/lib/uploadPhoto";
 
 export default function SetsPage() {
   const [sets, setSets] = useState<Set[]>([]);
@@ -12,6 +13,8 @@ export default function SetsPage() {
   const [characterId, setCharacterId] = useState(CHARACTERS[0].id);
   const [difficulty, setDifficulty] = useState("normal");
   const [slots, setSlots] = useState<Record<string, CustomNemesis | undefined>>({});
+  const [uploading, setUploading] = useState<Record<string, boolean>>({});
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = () => {
     fetch("/api/sets")
@@ -22,19 +25,29 @@ export default function SetsPage() {
 
   useEffect(load, []);
 
-  const handleSlotUpload = (type: string, file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
+  /**
+   * Photos are squared, downscaled and uploaded to storage; the Set row keeps
+   * only the URL. If storage is unavailable the helper hands back a data URL so
+   * the builder still works — the Set just isn't shareable until re-saved.
+   */
+  const handleSlotUpload = async (type: string, file: File) => {
+    setUploading((u) => ({ ...u, [type]: true }));
+    try {
+      const { sprite, stored } = await uploadPhoto(file);
       setSlots((s) => ({
         ...s,
         [type]: {
           behaviorType: type as CustomNemesis["behaviorType"],
           label: NEMESIS_GENERIC_INFO[type as keyof typeof NEMESIS_GENERIC_INFO].label,
-          sprite: reader.result as string,
+          sprite,
         },
       }));
-    };
-    reader.readAsDataURL(file);
+      if (!stored) setNotice("Photo kept on this device — uploads are unavailable right now.");
+    } catch {
+      setNotice("That image could not be read. Try another photo.");
+    } finally {
+      setUploading((u) => ({ ...u, [type]: false }));
+    }
   };
 
   const createSet = async () => {
@@ -116,7 +129,9 @@ export default function SetsPage() {
                   <p className="text-sm font-bold truncate">{info.label}</p>
                   <p className="text-xs text-amber-50/80 truncate">{info.hint}</p>
                 </div>
-                <span className="text-xs text-amber-200 font-bold">{filled ? "Change" : "Upload"}</span>
+                <span className="text-xs text-amber-200 font-bold">
+                  {uploading[type] ? "Uploading…" : filled ? "Change" : "Upload"}
+                </span>
                 <input
                   type="file"
                   accept="image/*"
@@ -131,8 +146,13 @@ export default function SetsPage() {
           })}
         </div>
 
-        <button onClick={createSet} className="wood-btn wood-btn-hot w-full py-3 text-lg font-bold">
-          Save Set
+        {notice && <p className="text-xs text-amber-200">{notice}</p>}
+        <button
+          onClick={createSet}
+          disabled={Object.values(uploading).some(Boolean)}
+          className="wood-btn wood-btn-hot w-full py-3 text-lg font-bold"
+        >
+          {Object.values(uploading).some(Boolean) ? "Uploading photos…" : "Save Set"}
         </button>
       </div>
 
