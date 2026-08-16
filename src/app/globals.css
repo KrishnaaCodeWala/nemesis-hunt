@@ -1,0 +1,477 @@
+@import "tailwindcss";
+
+:root {
+  --background: #2a1c10;
+  --foreground: #f6ecd9;
+
+  /* One wood palette, reused by every plank surface below */
+  --wood-dark: #3a2412;
+  --wood-mid: #6b4423;
+  --wood-light: #8a5a2b;
+  --wood-edge: #c08a3e;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  /* Rye carries the western flavour, but only at heading sizes — it turns to
+     mush under ~1.4rem. Body copy and button labels use Rubik so they stay
+     readable on a phone; Special Elite is reserved for small typed accents. */
+  --font-display: 'Rye', 'Smokum', 'Georgia', serif;
+  --font-body: 'Rubik', 'Trebuchet MS', 'Segoe UI', sans-serif;
+  --font-type: 'Special Elite', 'Courier New', monospace;
+  --font-hand: 'Permanent Marker', 'Comic Sans MS', cursive;
+}
+
+html,
+body {
+  max-width: 100%;
+  /* 100vw + a vertical scrollbar was producing a horizontal one on the game
+     screen; nothing in this app ever scrolls sideways. */
+  overflow-x: hidden;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
+  overscroll-behavior: none;
+}
+
+/* Full-viewport screen that must not scroll (the playfield). dvh rather than
+   vh so mobile browser chrome doesn't push it over the edge. */
+.screen-lock {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.font-type {
+  font-family: var(--font-type);
+}
+
+/* Cowboy/wanted-poster display face. The stroke keeps it readable against a
+   bright sky, which Rye's thin serifs otherwise lose. */
+/* The title itself: Rye has no bold weight, so the weight comes from a heavier
+   outline plus a stacked shadow that reads as an embossed carve into the board. */
+.logo-title {
+  font-family: var(--font-display);
+  color: #ffdc95;
+  -webkit-text-stroke: 2.5px #2a1608;
+  paint-order: stroke fill;
+  text-shadow:
+    0 2px 0 #4a2c13,
+    0 4px 0 #33200c,
+    0 6px 10px rgba(0, 0, 0, 0.55);
+  letter-spacing: 0.01em;
+}
+
+/* Headings only. The outline is what makes Rye survive a bright sky; it's
+   deliberately thin because a heavier one closes up the counters. */
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+  color: #ffdc95;
+  -webkit-text-stroke: 0.6px rgba(30, 15, 5, 0.7);
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.65);
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+}
+
+/* ------------------------------------------------------------------ wood kit
+   Everything the player reads sits on a plank. The grain is layered gradients
+   (cheap, no image assets) and the "nails" are radial-gradients in the same
+   background stack rather than pseudo-elements, so these classes compose
+   safely with buttons/labels that already have children. */
+
+.wood-grain {
+  background-color: var(--wood-mid);
+  background-image:
+    /* grain lines */
+    repeating-linear-gradient(
+      0deg,
+      rgba(58, 36, 18, 0.35) 0px,
+      rgba(58, 36, 18, 0.35) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 224, 178, 0.06) 0px,
+      rgba(255, 224, 178, 0.06) 1px,
+      transparent 1px,
+      transparent 11px
+    ),
+    /* knots */
+    radial-gradient(ellipse 14px 7px at 22% 32%, rgba(48, 28, 12, 0.55), transparent 70%),
+    radial-gradient(ellipse 18px 8px at 74% 71%, rgba(48, 28, 12, 0.45), transparent 70%),
+    linear-gradient(175deg, var(--wood-light), var(--wood-mid) 55%, var(--wood-dark));
+}
+
+.panel-wood {
+  position: relative;
+  background-color: var(--wood-mid);
+  background-image:
+    /* four nail heads, one per corner */
+    radial-gradient(circle 4px at 14px 14px, #d9c08a 0 40%, #6b5a33 55%, transparent 62%),
+    radial-gradient(circle 4px at calc(100% - 14px) 14px, #d9c08a 0 40%, #6b5a33 55%, transparent 62%),
+    radial-gradient(circle 4px at 14px calc(100% - 14px), #d9c08a 0 40%, #6b5a33 55%, transparent 62%),
+    radial-gradient(circle 4px at calc(100% - 14px) calc(100% - 14px), #d9c08a 0 40%, #6b5a33 55%, transparent 62%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(48, 28, 12, 0.32) 0px,
+      rgba(48, 28, 12, 0.32) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 224, 178, 0.05) 0px,
+      rgba(255, 224, 178, 0.05) 1px,
+      transparent 1px,
+      transparent 13px
+    ),
+    radial-gradient(ellipse 16px 8px at 18% 28%, rgba(44, 26, 11, 0.5), transparent 70%),
+    radial-gradient(ellipse 20px 9px at 78% 74%, rgba(44, 26, 11, 0.42), transparent 70%),
+    linear-gradient(175deg, var(--wood-light), var(--wood-mid) 55%, var(--wood-dark));
+  border: 4px solid var(--wood-dark);
+  box-shadow:
+    inset 0 0 0 2px rgba(192, 138, 62, 0.45),
+    inset 0 14px 26px rgba(255, 224, 178, 0.06),
+    inset 0 -16px 26px rgba(0, 0, 0, 0.35),
+    0 10px 24px rgba(0, 0, 0, 0.45);
+  /* Near-white cream + a drop shadow: wood is a mid-tone, and anything dimmer
+     than this loses contrast against the grain. */
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgba(20, 10, 2, 0.75);
+}
+
+/* Heading plank — sits above a panel like a nailed-on sign board. */
+.wood-sign {
+  display: inline-block;
+  background-color: var(--wood-light);
+  background-image:
+    radial-gradient(circle 3.5px at 12px 50%, #d9c08a 0 40%, #6b5a33 55%, transparent 62%),
+    radial-gradient(circle 3.5px at calc(100% - 12px) 50%, #d9c08a 0 40%, #6b5a33 55%, transparent 62%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(48, 28, 12, 0.28) 0px,
+      rgba(48, 28, 12, 0.28) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    linear-gradient(178deg, #a06a33, #7a4c22 60%, #4a2c13);
+  border: 3px solid var(--wood-dark);
+  border-radius: 10px;
+  padding: 0.4rem 1.4rem;
+  box-shadow:
+    inset 0 0 0 2px rgba(214, 160, 79, 0.35),
+    0 8px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* Plank buttons. Pressing one drives it into the board. */
+.wood-btn {
+  background-color: var(--wood-light);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(48, 28, 12, 0.26) 0px,
+      rgba(48, 28, 12, 0.26) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    linear-gradient(178deg, #9a6531, #7a4c22 58%, #4d2e14);
+  border: 3px solid var(--wood-dark);
+  border-radius: 12px;
+  color: #fff3dc;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px rgba(20, 10, 2, 0.8);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 220, 160, 0.25),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.4),
+    0 5px 0 #331f0e,
+    0 8px 14px rgba(0, 0, 0, 0.4);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.wood-btn:active {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.5),
+    0 1px 0 #331f0e;
+}
+
+.wood-btn:disabled {
+  filter: grayscale(0.6) brightness(0.75);
+}
+
+/* Branded/burnt-in accent plank for the primary action. */
+.wood-btn-hot {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(60, 20, 8, 0.3) 0px,
+      rgba(60, 20, 8, 0.3) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    linear-gradient(178deg, #d99a3c, #b96a1e 55%, #7d3f10);
+  color: #2a1405;
+  text-shadow: 0 1px 0 rgba(255, 230, 180, 0.5);
+}
+
+/* Recessed slot cut into the board — for text inputs and selects. */
+.wood-input {
+  background-color: #34210f;
+  background-image: linear-gradient(180deg, #2a1a0b, #3d2713);
+  border: 2px solid #1f1308;
+  border-radius: 10px;
+  color: #f6ecd9;
+  box-shadow:
+    inset 0 3px 7px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(214, 160, 79, 0.28);
+}
+
+.wood-input::placeholder {
+  color: rgba(246, 236, 217, 0.42);
+}
+
+.wood-input:focus {
+  outline: none;
+  border-color: var(--wood-edge);
+  box-shadow:
+    inset 0 3px 7px rgba(0, 0, 0, 0.65),
+    0 0 0 2px rgba(192, 138, 62, 0.5);
+}
+
+/* Slat inside a panel — list rows, upload slots. */
+.wood-row {
+  background-image: linear-gradient(178deg, rgba(255, 224, 178, 0.12), rgba(0, 0, 0, 0.28));
+  border: 2px solid rgba(31, 19, 8, 0.75);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.15);
+}
+
+.wood-row:hover {
+  background-image: linear-gradient(178deg, rgba(255, 224, 178, 0.2), rgba(0, 0, 0, 0.22));
+}
+
+/* Fallback field colouring behind the <Scenery /> canvas. */
+.bg-sky-grass {
+  background: linear-gradient(180deg, #5fb3e0 0%, #a8d8ef 45%, #f0dfae 65%, #557528 65%, #2f4715 100%);
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.pop-in {
+  animation: popIn 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ------------------------------------------------------------ saloon doors
+   The PLAY control is a doorway: a dark opening with the label inside, and two
+   slatted half-doors that swing outward on hover/tap. The doors are decoration
+   only (pointer-events: none) so the whole doorway stays one clickable button
+   and the label underneath is always the accessible text. */
+
+.saloon {
+  position: relative;
+  overflow: hidden;
+  perspective: 520px;
+  background-color: #1a0f06;
+  background-image:
+    radial-gradient(ellipse at 50% 120%, rgba(255, 196, 92, 0.22), transparent 65%),
+    linear-gradient(180deg, #120a04, #241505);
+  border: 4px solid var(--wood-dark);
+  border-radius: 12px 12px 6px 6px;
+  box-shadow:
+    inset 0 0 22px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 2px rgba(192, 138, 62, 0.4),
+    0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.saloon-label {
+  position: relative;
+  z-index: 1;
+  display: block;
+  padding: 0.85rem 1rem;
+  color: #ffd98a;
+  text-shadow: 0 0 14px rgba(255, 180, 60, 0.55), 0 2px 3px rgba(0, 0, 0, 0.8);
+}
+
+.saloon-door {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  background-color: var(--wood-light);
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      rgba(30, 16, 6, 0.55) 0px,
+      rgba(30, 16, 6, 0.55) 3px,
+      transparent 3px,
+      transparent 13px
+    ),
+    linear-gradient(178deg, #a56c34, #7c4d22 60%, #4f3015);
+  box-shadow: inset 0 0 0 2px rgba(30, 16, 6, 0.65);
+  transition: transform 320ms cubic-bezier(0.34, 1.3, 0.64, 1);
+  backface-visibility: hidden;
+}
+
+.saloon-door.left {
+  left: 0;
+  transform-origin: left center;
+  border-right: 2px solid rgba(20, 10, 3, 0.7);
+}
+
+.saloon-door.right {
+  right: 0;
+  transform-origin: right center;
+  border-left: 2px solid rgba(20, 10, 3, 0.7);
+}
+
+.saloon:hover .saloon-door.left,
+.saloon:focus-visible .saloon-door.left,
+.saloon:active .saloon-door.left {
+  transform: rotateY(-105deg);
+}
+
+.saloon:hover .saloon-door.right,
+.saloon:focus-visible .saloon-door.right,
+.saloon:active .saloon-door.right {
+  transform: rotateY(105deg);
+}
+
+/* Latched-open state: the doors stay swung out and the choices behind them are
+   what you interact with. */
+.saloon-open {
+  cursor: default;
+}
+
+.saloon-open .saloon-door.left {
+  transform: rotateY(-105deg);
+}
+
+.saloon-open .saloon-door.right {
+  transform: rotateY(105deg);
+}
+
+/* Hat hanging off the corner of the title board, tilted on its nail.
+   It's a button (easter egg), so it keeps pointer events and a hit area. */
+.hat-hook {
+  position: absolute;
+  top: -34px;
+  right: -26px;
+  width: 104px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transform: rotate(14deg);
+  transform-origin: 78% 90%;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.55));
+  transition: transform 200ms ease;
+}
+
+.hat-hook:hover,
+.hat-hook:active {
+  transform: rotate(22deg) translateY(3px);
+}
+
+/* Jumpscare: the clown lands full-screen, stretched and zoomed well past the
+   frame, holds for about a second while juddering, then cuts out. No fade-in —
+   the whole point is that it's already there before you register it. */
+@keyframes jumpZoom {
+  0% {
+    opacity: 0;
+    transform: scale(2.9, 3.6) translate(0, 0);
+  }
+  3% {
+    opacity: 1;
+    transform: scale(2.5, 3.2) translate(-10px, 6px);
+  }
+  25% {
+    transform: scale(2.7, 3.4) translate(9px, -8px) rotate(1.4deg);
+  }
+  45% {
+    transform: scale(2.4, 3.1) translate(-8px, -5px) rotate(-1.6deg);
+  }
+  65% {
+    transform: scale(2.75, 3.45) translate(7px, 7px) rotate(1.2deg);
+  }
+  85% {
+    opacity: 1;
+    transform: scale(2.5, 3.2) translate(-6px, 4px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6, 3.3);
+  }
+}
+
+.jumpscare {
+  background: #000;
+}
+
+.jumpscare-img {
+  transform-origin: center 40%;
+  animation: jumpZoom 1200ms steps(24, end) forwards;
+}
+
+@keyframes flashbangFade {
+  0% {
+    background-color: rgba(255, 255, 255, 1);
+  }
+  15% {
+    background-color: rgba(255, 255, 255, 1);
+  }
+  100% {
+    background-color: rgba(255, 255, 255, 0);
+  }
+}
+
+.flashbang-overlay {
+  animation: flashbangFade 900ms ease-out forwards;
+}
+
+@keyframes stretchFlash {
+  0% {
+    opacity: 0;
+    transform: scale(1.4, 2.4);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(2.1, 3.1);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.8, 2.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6, 2.5);
+  }
+}
+
+.stretch-flash {
+  animation: stretchFlash 900ms ease-out forwards;
+  transform-origin: center;
+}
