@@ -5,7 +5,7 @@ import { UNLOCK_STREAK_TARGET, START_END_GESTURE_TARGET } from "@/lib/gameConfig
 
 export async function GET() {
   const { id } = await getOrCreatePlayerId();
-  const state = getUnlockState(id);
+  const state = await getUnlockState(id);
   return NextResponse.json({ state });
 }
 
@@ -13,7 +13,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const { id } = await getOrCreatePlayerId();
   const body = await req.json();
-  const state = getUnlockState(id);
+  const state = await getUnlockState(id);
 
   if (body.type === "streak" && body.difficulty === "normal") {
     state.bestNormalStreak = Math.max(state.bestNormalStreak, Number(body.value) || 0);
@@ -35,6 +35,6 @@ export async function POST(req: NextRequest) {
     state.startEndStreak = 0;
   }
 
-  setUnlockState(id, state);
+  await setUnlockState(id, state);
   return NextResponse.json({ state });
 }

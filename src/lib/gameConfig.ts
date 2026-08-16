@@ -154,6 +154,18 @@ export const SABOTEUR_TRIGGER_SECONDS: Record<Difficulty, number> = {
   nightmare: 0.7,
 };
 
+/**
+ * Missed shots tolerated per life. Nightmare is deliberately lenient — it is
+ * already punishing enough through speed and crowding, and a 1-miss rule there
+ * would end most runs in seconds.
+ */
+export const MISSES_PER_LIFE: Record<Difficulty, number> = {
+  easy: 3,
+  normal: 2,
+  hard: 1,
+  nightmare: 3,
+};
+
 // How many nemeses may be in the air at once, and the gap between spawns (ms).
 // Both scale with difficulty — a crowded sky is most of what makes it hard.
 export const MAX_CONCURRENT: Record<Difficulty, number> = {
@@ -161,6 +173,21 @@ export const MAX_CONCURRENT: Record<Difficulty, number> = {
   normal: 8,
   hard: 10,
   nightmare: 13,
+};
+
+/**
+ * Relative spawn frequency per type. The spawner used to pick uniformly from
+ * the six, which made the aggressive charger rare enough to be a surprise and
+ * the saboteur common enough to be a nuisance. Weights are relative, not
+ * percentages — 2 is twice as likely to appear as 1.
+ */
+export const SPAWN_WEIGHTS: Record<NemesisType, number> = {
+  "cardboard-cutout": 1,
+  zoomer: 1,
+  boomer: 1,
+  "beef-enjoyer": 2, // the one that actually threatens you — should show up often
+  "big-mood": 0.9,
+  buzzkill: 0.5, // sabotage stings, so it should be an event, not background noise
 };
 
 export const SPAWN_INTERVAL_MS: Record<Difficulty, number> = {
@@ -201,6 +228,8 @@ export const AUDIO = {
   hitGeneric: "/audio/hit-generic.wav",
   unlock: "/audio/unlock.wav",
   roundWin: "/audio/round-win.wav",
+  jumpscare: "/audio/jumpscare.mp3",
+  jumpscareRare: "/audio/jumpscare2.mp3",
 };
 
 // High-priority cues can't be interrupted, so an over-long source file would
@@ -242,7 +271,14 @@ export const NEMESIS_GENERIC_INFO: Record<NemesisType, { label: string; hint: st
 // Easter egg: tapping the hat on the title board. Drop the image in at this
 // path to arm it — the egg no-ops (silently) if the file isn't there.
 export const JUMPSCARE_IMAGE = "/assets/jumpscare.png";
-export const JUMPSCARE_SOUND = AUDIO.krishnaLaugh;
+// Second, much rarer scare — roughly one hat tap in twenty.
+export const JUMPSCARE_RARE_IMAGE = "/assets/jumpscare2.jpeg";
+export const JUMPSCARE_RARE_CHANCE = 0.05;
+export const JUMPSCARE_SOUND = AUDIO.jumpscare;
+export const JUMPSCARE_RARE_SOUND = AUDIO.jumpscareRare;
+/** Safety net if the audio never loads or the browser blocks playback — the
+ *  scare must end even when its "ended" event never arrives. */
+export const JUMPSCARE_MAX_MS = 8000;
 
 export const UNLOCK_STREAK_TARGET = 50;
 export const START_END_GESTURE_TARGET = 5;

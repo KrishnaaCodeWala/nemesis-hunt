@@ -5,7 +5,7 @@ import { getOrCreatePlayerId } from "@/lib/player";
 
 export async function GET() {
   const { id } = await getOrCreatePlayerId();
-  const sets = getSetsForPlayer(id);
+  const sets = await getSetsForPlayer(id);
   return NextResponse.json({ sets });
 }
 
@@ -21,14 +21,14 @@ export async function POST(req: NextRequest) {
     customNemeses: body.customNemeses ?? [],
     createdAt: new Date().toISOString(),
   };
-  saveSet(set);
-  return NextResponse.json({ set });
+  const saved = await saveSet(set);
+  return NextResponse.json({ set: saved });
 }
 
 export async function DELETE(req: NextRequest) {
   const { id } = await getOrCreatePlayerId();
   const setId = req.nextUrl.searchParams.get("id");
   if (!setId) return NextResponse.json({ error: "missing id" }, { status: 400 });
-  deleteSet(setId, id);
+  await deleteSet(setId, id);
   return NextResponse.json({ ok: true });
 }

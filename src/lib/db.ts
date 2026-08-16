@@ -2,15 +2,23 @@ import fs from "fs";
 import path from "path";
 import { ScoreEntry, Set, UnlockState } from "./types";
 import { LEADERBOARD_LIMIT } from "./gameConfig";
+import { getSupabase } from "./supabase";
 
 /**
- * NOTE FOR PRODUCTION ON VERCEL:
- * Vercel's serverless functions have a read-only filesystem (except /tmp,
- * which is wiped between invocations), so this JSON-file store only works
- * for local development. Before deploying, swap the functions below for
- * real queries against Vercel Postgres (https://vercel.com/docs/storage/vercel-postgres)
- * or Vercel KV. The function signatures are intentionally kept simple so
- * that swap is a drop-in replacement — nothing else in the app needs to change.
+ * The data layer, and the only file that knows where anything is stored.
+ *
+ * Two backends:
+ *  - Supabase, when NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set
+ *  - a local JSON file otherwise
+ *
+ * The fallback isn't laziness: it keeps `npm run dev` working on a fresh clone
+ * with no Supabase project, and losing the env vars degrades to "local data"
+ * rather than a stack trace on every route. The JSON file is still unusable in
+ * production — Vercel's filesystem is read-only and ephemeral — so the env vars
+ * must be set there.
+ *
+ * Every function is async regardless of backend, so call sites don't change
+ * when the backend does.
  */
 
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -43,8 +51,84 @@ function saveDb(db: DBShape) {
   fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
 }
 
-// ---------- Scores ----------
-export function addScore(entry: ScoreEntry) {
+/* ---------------------------------------------------------------- helpers */
+
+/** Unambiguous alphabet: no O/0, I/1, S/5 — these get read aloud and retyped. */
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRTUVWXYZ23456789";
+
+export function makeShareCode(): string {
+  let out = "";
+  for (let i = 0; i < 4; i++) {
+    out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  }
+  return `HUNT-${out}`;
+}
+
+type ScoreRow = {
+  id: string;
+  player_name: string;
+  score: number;
+  streak: number;
+  kills: number;
+  difficulty: string;
+  character_id: string;
+  created_at: string;
+};
+
+function rowToScore(r: ScoreRow): ScoreEntry {
+  return {
+    id: r.id,
+    playerName: r.player_name,
+    score: r.score,
+    streak: r.streak,
+    kills: r.kills,
+    difficulty: r.difficulty as ScoreEntry["difficulty"],
+    characterId: r.character_id,
+    createdAt: r.created_at,
+  };
+}
+
+type SetRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  character_id: string;
+  difficulty: string;
+  nemeses: Set["customNemeses"];
+  share_code: string | null;
+  created_at: string;
+};
+
+function rowToSet(r: SetRow): Set & { shareCode?: string } {
+  return {
+    id: r.id,
+    ownerId: r.owner_id,
+    name: r.name,
+    characterId: r.character_id,
+    difficulty: r.difficulty as Set["difficulty"],
+    customNemeses: r.nemeses ?? [],
+    shareCode: r.share_code ?? undefined,
+    createdAt: r.created_at,
+  };
+}
+
+/* ----------------------------------------------------------------- scores */
+
+export async function addScore(entry: ScoreEntry): Promise<ScoreEntry> {
+  const sb = getSupabase();
+  if (sb) {
+    const { error } = await sb.from("scores").insert({
+      id: entry.id,
+      player_name: entry.playerName,
+      score: entry.score,
+      streak: entry.streak,
+      kills: entry.kills ?? 0,
+      difficulty: entry.difficulty,
+      character_id: entry.characterId,
+    });
+    if (error) throw error;
+    return entry;
+  }
   const db = ensureDb();
   db.scores.push(entry);
   saveDb(db);
@@ -56,17 +140,62 @@ export function addScore(entry: ScoreEntry) {
  * (the default view) for the combined board across difficulties, or a specific
  * difficulty to filter it.
  */
-export function getTopScores(difficulty: string, limit = LEADERBOARD_LIMIT) {
+export async function getTopScores(
+  difficulty: string,
+  limit = LEADERBOARD_LIMIT
+): Promise<ScoreEntry[]> {
+  const capped = Math.min(limit, LEADERBOARD_LIMIT);
+  const sb = getSupabase();
+  if (sb) {
+    let q = sb
+      .from("scores")
+      .select("*")
+      .order("score", { ascending: false })
+      .order("created_at", { ascending: true })
+      .limit(capped);
+    if (difficulty !== "all") q = q.eq("difficulty", difficulty);
+    const { data, error } = await q;
+    if (error) throw error;
+    return (data ?? []).map(rowToScore);
+  }
+
   const db = ensureDb();
   const rows = difficulty === "all" ? db.scores : db.scores.filter((s) => s.difficulty === difficulty);
   return rows
     .slice()
     .sort((a, b) => b.score - a.score || a.createdAt.localeCompare(b.createdAt))
-    .slice(0, Math.min(limit, LEADERBOARD_LIMIT));
+    .slice(0, capped);
 }
 
-// ---------- Sets ----------
-export function saveSet(set: Set) {
+/* ------------------------------------------------------------------- sets */
+
+export async function saveSet(set: Set): Promise<Set & { shareCode?: string }> {
+  const sb = getSupabase();
+  if (sb) {
+    // Only mint a share code on first save, so a set's code never changes
+    const { data: existing } = await sb
+      .from("sets")
+      .select("share_code")
+      .eq("id", set.id)
+      .maybeSingle();
+    const shareCode = existing?.share_code ?? makeShareCode();
+    const { data, error } = await sb
+      .from("sets")
+      .upsert({
+        id: set.id,
+        owner_id: set.ownerId,
+        name: set.name,
+        character_id: set.characterId,
+        difficulty: set.difficulty,
+        nemeses: set.customNemeses ?? [],
+        share_code: shareCode,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return rowToSet(data as SetRow);
+  }
+
   const db = ensureDb();
   const idx = db.sets.findIndex((s) => s.id === set.id);
   if (idx >= 0) db.sets[idx] = set;
@@ -75,34 +204,100 @@ export function saveSet(set: Set) {
   return set;
 }
 
-export function getSetsForPlayer(ownerId: string) {
+export async function getSetsForPlayer(ownerId: string): Promise<Set[]> {
+  const sb = getSupabase();
+  if (sb) {
+    const { data, error } = await sb
+      .from("sets")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map(rowToSet);
+  }
   const db = ensureDb();
   return db.sets.filter((s) => s.ownerId === ownerId);
 }
 
-export function deleteSet(id: string, ownerId: string) {
+/** Look up a shared set by its code — the read behind /s/<code>. */
+export async function getSetByShareCode(code: string): Promise<Set | null> {
+  const sb = getSupabase();
+  if (sb) {
+    const { data, error } = await sb
+      .from("sets")
+      .select("*")
+      .eq("share_code", code.toUpperCase())
+      .eq("is_public", true)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? rowToSet(data as SetRow) : null;
+  }
+  return null; // share codes only exist with a real backend
+}
+
+export async function deleteSet(id: string, ownerId: string): Promise<void> {
+  const sb = getSupabase();
+  if (sb) {
+    const { error } = await sb.from("sets").delete().eq("id", id).eq("owner_id", ownerId);
+    if (error) throw error;
+    return;
+  }
   const db = ensureDb();
   db.sets = db.sets.filter((s) => !(s.id === id && s.ownerId === ownerId));
   saveDb(db);
 }
 
-// ---------- Unlocks ----------
-export function getUnlockState(playerId: string): UnlockState {
-  const db = ensureDb();
-  return (
-    db.unlocks[playerId] ?? {
+/* ---------------------------------------------------------------- unlocks */
+
+const DEFAULT_UNLOCKS = (playerId: string): UnlockState => ({
+  playerId,
+  krishnaUnlocked: false,
+  goonersUnlocked: false,
+  bestNormalStreak: 0,
+  startEndStreak: 0,
+});
+
+export async function getUnlockState(playerId: string): Promise<UnlockState> {
+  const sb = getSupabase();
+  if (sb) {
+    const { data, error } = await sb.from("players").select("*").eq("id", playerId).maybeSingle();
+    if (error) throw error;
+    if (!data) return DEFAULT_UNLOCKS(playerId);
+    return {
       playerId,
-      krishnaUnlocked: false,
-      goonersUnlocked: false,
-      bestNormalStreak: 0,
-      startEndStreak: 0,
-    }
-  );
+      krishnaUnlocked: data.krishna_unlocked,
+      goonersUnlocked: data.gooners_unlocked,
+      bestNormalStreak: data.best_normal_streak,
+      startEndStreak: data.start_end_streak,
+    };
+  }
+  const db = ensureDb();
+  return db.unlocks[playerId] ?? DEFAULT_UNLOCKS(playerId);
 }
 
-export function setUnlockState(playerId: string, state: UnlockState) {
+export async function setUnlockState(playerId: string, state: UnlockState): Promise<UnlockState> {
+  const sb = getSupabase();
+  if (sb) {
+    const { error } = await sb.from("players").upsert({
+      id: playerId,
+      krishna_unlocked: state.krishnaUnlocked,
+      gooners_unlocked: state.goonersUnlocked,
+      best_normal_streak: state.bestNormalStreak,
+      start_end_streak: state.startEndStreak,
+    });
+    if (error) throw error;
+    return state;
+  }
   const db = ensureDb();
   db.unlocks[playerId] = state;
   saveDb(db);
   return state;
+}
+
+/** Keeps the players row's name in step with the cookie, for score attribution. */
+export async function upsertPlayerName(playerId: string, name: string): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from("players").upsert({ id: playerId, name });
+  if (error) throw error;
 }

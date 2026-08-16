@@ -401,29 +401,19 @@ body {
    the whole point is that it's already there before you register it. */
 @keyframes jumpZoom {
   0% {
-    opacity: 0;
-    transform: scale(2.9, 3.6) translate(0, 0);
-  }
-  3% {
-    opacity: 1;
-    transform: scale(2.5, 3.2) translate(-10px, 6px);
+    transform: scale(1.55, 1.72) translate(-9px, 5px);
   }
   25% {
-    transform: scale(2.7, 3.4) translate(9px, -8px) rotate(1.4deg);
+    transform: scale(1.62, 1.8) translate(8px, -7px) rotate(1.1deg);
   }
-  45% {
-    transform: scale(2.4, 3.1) translate(-8px, -5px) rotate(-1.6deg);
+  50% {
+    transform: scale(1.5, 1.66) translate(-7px, -5px) rotate(-1.3deg);
   }
-  65% {
-    transform: scale(2.75, 3.45) translate(7px, 7px) rotate(1.2deg);
-  }
-  85% {
-    opacity: 1;
-    transform: scale(2.5, 3.2) translate(-6px, 4px);
+  75% {
+    transform: scale(1.65, 1.84) translate(7px, 6px) rotate(1deg);
   }
   100% {
-    opacity: 0;
-    transform: scale(2.6, 3.3);
+    transform: scale(1.55, 1.72) translate(-9px, 5px);
   }
 }
 
@@ -431,9 +421,36 @@ body {
   background: #000;
 }
 
+/* Held for the length of the sound, so it loops rather than running once. */
 .jumpscare-img {
+  /* Pushed in on the face and biased upward, since that's where it is */
+  transform-origin: center 32%;
+  animation: jumpZoom 900ms steps(20, end) infinite;
+}
+
+/* The rare one arrives at full size and sinks into black. */
+@keyframes jumpFade {
+  0% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  6% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.jumpscare-fade {
   transform-origin: center 40%;
-  animation: jumpZoom 1200ms steps(24, end) forwards;
+  animation: jumpFade 2600ms ease-out forwards;
 }
 
 @keyframes flashbangFade {

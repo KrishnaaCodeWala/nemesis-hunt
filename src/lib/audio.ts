@@ -35,6 +35,9 @@ export interface PlayOptions {
   maxMs?: number;
   /** Repeat until something stops it. */
   loop?: boolean;
+  /** Fires when the clip finishes on its own — not when it's cut short. Lets a
+   *  visual hold for exactly as long as its sound does. */
+  onEnded?: () => void;
 }
 
 let current: HTMLAudioElement | null = null;
@@ -72,7 +75,7 @@ function scheduleCutoff(audio: HTMLAudioElement, maxMs: number, volume: number) 
 }
 
 export function playSound(src: string, volume = 0.9, opts: PlayOptions = {}) {
-  const { priority = SOUND_PRIORITY.normal, maxMs, loop = false } = opts;
+  const { priority = SOUND_PRIORITY.normal, maxMs, loop = false, onEnded } = opts;
   try {
     // Something more important is mid-clip — drop this one rather than queue it;
     // a stale cue arriving seconds late is worse than no cue.
@@ -90,6 +93,7 @@ export function playSound(src: string, volume = 0.9, opts: PlayOptions = {}) {
         current = null;
         currentPriority = 0;
       }
+      onEnded?.();
     });
     audio.play().catch(() => {});
     if (maxMs) scheduleCutoff(audio, maxMs, volume);

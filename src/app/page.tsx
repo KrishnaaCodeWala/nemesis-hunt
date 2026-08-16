@@ -8,6 +8,10 @@ import {
   AUDIO,
   CHARACTERS,
   JUMPSCARE_IMAGE,
+  JUMPSCARE_MAX_MS,
+  JUMPSCARE_RARE_CHANCE,
+  JUMPSCARE_RARE_IMAGE,
+  JUMPSCARE_RARE_SOUND,
   JUMPSCARE_SOUND,
   DEFAULT_NEMESES,
   GOONERS_NEMESES,
@@ -17,37 +21,54 @@ import {
 import { AbilityType, CharacterDef, Difficulty, NemesisDef, Set as GameSet } from "@/lib/types";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { playSound, stopSound } from "@/lib/audio";
+import { SOUND_PRIORITY, playSound, stopSound } from "@/lib/audio";
 import { useTimeOfDay } from "@/lib/useTimeOfDay";
 
 type Stage = "menu" | "select-character" | "select-difficulty" | "playing" | "gameover";
 
 /**
- * Full-screen jumpscare, armed by tapping the hat. Silently does nothing if
- * JUMPSCARE_IMAGE hasn't been dropped into public/ yet — an easter egg that
- * throws a broken-image icon is worse than one that doesn't fire.
+ * Full-screen jumpscare, armed by tapping the hat. Two variants:
+ *
+ *  - the common one holds on screen for exactly as long as its sound runs,
+ *  - the rare one fades to black over the length of its (shorter) sound.
+ *
+ * Both end on the audio's "ended" event rather than a hardcoded duration, with
+ * JUMPSCARE_MAX_MS as a safety net — a browser that blocks autoplay never fires
+ * "ended", and a scare that never dismisses would trap the player.
+ *
+ * Silently does nothing if the image is missing: an easter egg that throws a
+ * broken-image icon is worse than one that doesn't fire.
  */
 function Jumpscare({ onDone }: { onDone: () => void }) {
   const [ok, setOk] = useState(true);
+  // Rolled once when the egg fires, not per render, so it can't swap mid-scare
+  const [rare] = useState(() => Math.random() < JUMPSCARE_RARE_CHANCE);
+  const src = rare ? JUMPSCARE_RARE_IMAGE : JUMPSCARE_IMAGE;
 
   useEffect(() => {
-    playSound(JUMPSCARE_SOUND, 1);
-    const t = setTimeout(onDone, 1200); // matches the jumpZoom animation
-    return () => clearTimeout(t);
-  }, [onDone]);
+    playSound(rare ? JUMPSCARE_RARE_SOUND : JUMPSCARE_SOUND, 1, {
+      priority: SOUND_PRIORITY.outcome,
+      onEnded: onDone,
+    });
+    const t = setTimeout(onDone, JUMPSCARE_MAX_MS);
+    return () => {
+      clearTimeout(t);
+      stopSound();
+    };
+  }, [rare, onDone]);
 
   if (!ok) return null;
   return (
     <div className="fixed inset-0 z-[100] bg-black jumpscare" onClick={onDone}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={JUMPSCARE_IMAGE}
+        src={src}
         alt=""
         onError={() => {
           setOk(false);
           onDone();
         }}
-        className="w-full h-full object-cover jumpscare-img"
+        className={`w-full h-full object-cover ${rare ? "jumpscare-fade" : "jumpscare-img"}`}
       />
     </div>
   );
@@ -107,7 +128,7 @@ function HomeInner() {
   const [showCustomCreator, setShowCustomCreator] = useState(false);
   const [customCharacter, setCustomCharacter] = useState<CharacterDef | null>(null);
   const [lockedHint, setLockedHint] = useState<string | null>(null);
-  const [lastResult, setLastResult] = useState<{ score: number; streak: number; kills: number; won: boolean } | null>(
+  const [lastResult, setLastResult] = useState<{ score: number; streak: number; kills: number; seconds: number; won: boolean } | null>(
     null
   );
   const [playerName, setPlayerName] = useState("");
@@ -191,7 +212,7 @@ function HomeInner() {
   }, []);
 
   const handleGameOver = useCallback(
-    async (result: { score: number; streak: number; kills: number; won: boolean }) => {
+    async (result: { score: number; streak: number; kills: number; seconds: number; won: boolean }) => {
       setLastResult(result);
       setStage("gameover");
 
@@ -225,6 +246,7 @@ function HomeInner() {
             score: result.score,
             streak: result.streak,
             kills: result.kills,
+            seconds: result.seconds,
             difficulty,
             characterId: selectedCharacter.id,
             playerName: playerName || "Anonymous",
@@ -250,13 +272,13 @@ function HomeInner() {
           isGooners={goonersMode}
           timeOfDay={timeOfDay}
           dogNormalSrc={goonersMode ? "/assets/dog/gooners-dog.jpg" : "/assets/dog/krishna-dog-normal.png"}
-          dogHitSrc={goonersMode ? "/assets/dog/gooners-dog.jpg" : "/assets/dog/krishna-dog-hit.jpg"}
+          dogHitSrc={goonersMode ? "/assets/dog/gooners-dog.jpg" : "/assets/dog/krishna-dog-hit.jpeg"}
           dogHitText={goonersMode ? "" : "who are you tryna hit"}
           onGameOver={handleGameOver}
         />
         <button
           className="wood-btn absolute bottom-3 right-3 text-xs px-3 py-2"
-          onClick={() => handleGameOver({ score: 0, streak: 0, kills: 0, won: false })}
+          onClick={() => handleGameOver({ score: 0, streak: 0, kills: 0, seconds: 0, won: false })}
         >
           Quit
         </button>

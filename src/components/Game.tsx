@@ -9,8 +9,10 @@ import {
   DIFFICULTY_SPEED,
   GIANT_HITS_REQUIRED,
   MAX_CONCURRENT,
+  MISSES_PER_LIFE,
   SABOTEUR_TRIGGER_SECONDS,
   SPAWN_INTERVAL_MS,
+  SPAWN_WEIGHTS,
   PRIORITY_SOUND_MS,
   WIN_CONDITIONS,
 } from "@/lib/gameConfig";
@@ -65,7 +67,14 @@ export interface GameProps {
   dogNormalSrc: string;
   dogHitSrc: string;
   dogHitText: string;
-  onGameOver: (result: { score: number; streak: number; kills: number; won: boolean }) => void;
+  onGameOver: (result: {
+    score: number;
+    streak: number;
+    kills: number;
+    /** Round length in seconds — the server uses it to sanity-check the score. */
+    seconds: number;
+    won: boolean;
+  }) => void;
 }
 
 /** Short labels for the charge meter and its button. */
@@ -115,6 +124,7 @@ export default function Game({
   const segregationUntilRef = useRef(0);
   const doubleBulletsUntilRef = useRef(0);
   const chargeRef = useRef(0);
+  const missesRef = useRef(0);
   const extraLifeUsedRef = useRef(false);
   const stolenAbilityUntilRef = useRef(0);
   const killCountRef = useRef(0);
@@ -126,8 +136,12 @@ export default function Game({
   const [streak, setStreak] = useState(0);
   // Kills banked toward the next ability use
   const [charge, setCharge] = useState(0);
+  const [misses, setMisses] = useState(0);
+  // When the active ability expires, so the HUD can count it down
+  const [abilityUntil, setAbilityUntil] = useState(0);
+  const [nowTick, setNowTick] = useState(0);
   const [segregationOn, setSegregationOn] = useState(false);
-  const [gameOverFired, setGameOverFired] = useState(false);
+  const gameOverFiredRef = useRef(false);
   const [extraLifeFlash, setExtraLifeFlash] = useState(false);
   const [stealBanner, setStealBanner] = useState<string | null>(null);
   const livesRef = useRef(lives);
@@ -144,6 +158,7 @@ export default function Game({
   const maxConcurrent = MAX_CONCURRENT[difficulty];
   const spawnInterval = SPAWN_INTERVAL_MS[difficulty];
   const chargeNeeded = ABILITY_CHARGE_KILLS[difficulty];
+  const missesAllowed = MISSES_PER_LIFE[difficulty];
   const abilityReady = charge >= chargeNeeded;
 
   // One sound at a time, app-wide — see lib/audio.ts
@@ -169,7 +184,18 @@ export default function Game({
 
   const spawnNemesis = useCallback(
     (canvasW: number, canvasH: number) => {
-      const def = nemeses[Math.floor(Math.random() * nemeses.length)];
+      // Weighted pick rather than uniform — see SPAWN_WEIGHTS. Falls back to
+      // the last entry only if floating-point drift overshoots the total.
+      const total = nemeses.reduce((sum, n) => sum + (SPAWN_WEIGHTS[n.type] ?? 1), 0);
+      let roll = Math.random() * total;
+      let def = nemeses[nemeses.length - 1];
+      for (const candidate of nemeses) {
+        roll -= SPAWN_WEIGHTS[candidate.type] ?? 1;
+        if (roll <= 0) {
+          def = candidate;
+          break;
+        }
+      }
       const laneIndex = Math.floor(Math.random() * 3);
       const size =
         def.type === "big-mood" ? 90 : def.type === "boomer" ? 60 : 55;
@@ -237,8 +263,11 @@ export default function Game({
 
   const endGame = useCallback(
     (won = false) => {
-      if (gameOverFired) return;
-      setGameOverFired(true);
+      // Ref, not state: `setGameOverFired(true)` doesn't take effect until the
+      // next render, so two callers in the same tick both saw false and the
+      // round was submitted to the leaderboard twice.
+      if (gameOverFiredRef.current) return;
+      gameOverFiredRef.current = true;
       if (won) {
         play(AUDIO.roundWin, 1, { priority: SOUND_PRIORITY.outcome });
       } else {
@@ -250,10 +279,11 @@ export default function Game({
         score: scoreRef.current,
         streak: streakRef.current,
         kills: killCountRef.current,
+        seconds: (performance.now() - startedAtRef.current) / 1000,
         won,
       });
     },
-    [gameOverFired, onGameOver, play]
+    [onGameOver, play]
   );
 
   const loseLife = useCallback(() => {
@@ -292,22 +322,26 @@ export default function Game({
     const now = performance.now();
     chargeRef.current = 0;
     setCharge(0);
+    setNowTick(now); // seeds the countdown; the interval takes over from here
 
     switch (character.ability) {
       case "time-stop": {
         const ms = ABILITY_DURATION_MS["time-stop"];
         play(AUDIO.timeStopActivate, 1);
         timeStopUntilRef.current = now + ms;
+        setAbilityUntil(now + ms);
         setTimeout(() => play(AUDIO.timeStopResume, 1), ms);
         break;
       }
       case "double-bullets":
         doubleBulletsUntilRef.current = now + ABILITY_DURATION_MS["double-bullets"];
+        setAbilityUntil(doubleBulletsUntilRef.current);
         play(AUDIO.abilityGeneric, 0.9);
         break;
       case "segregation":
         segregationActiveRef.current = true;
         segregationUntilRef.current = now + ABILITY_DURATION_MS.segregation;
+        setAbilityUntil(segregationUntilRef.current);
         setSegregationOn(true);
         play(AUDIO.abilityGeneric, 0.9);
         break;
@@ -419,9 +453,16 @@ export default function Game({
       if (!hitSomething) {
         setStreak(0);
         triggerDogCameo("miss");
+        // Missed shots cost a life once you've burned through the allowance
+        missesRef.current += 1;
+        if (missesRef.current >= missesAllowed) {
+          missesRef.current = 0;
+          loseLife();
+        }
+        setMisses(missesRef.current);
       }
     },
-    [chargeNeeded, isGooners, play, triggerDogCameo]
+    [chargeNeeded, isGooners, loseLife, missesAllowed, play, triggerDogCameo]
   );
 
   useEffect(() => {
@@ -629,6 +670,20 @@ export default function Game({
     speedMult,
   ]);
 
+  // Drive the ability countdown. Runs only while one is active — no idle timer.
+  useEffect(() => {
+    if (!abilityUntil) return;
+    const id = setInterval(() => {
+      if (performance.now() >= abilityUntil) {
+        setAbilityUntil(0);
+        setNowTick(0);
+      } else {
+        setNowTick(performance.now());
+      }
+    }, 100);
+    return () => clearInterval(id);
+  }, [abilityUntil]);
+
   // clear the sabotage banner once the bolt animation has landed
   useEffect(() => {
     if (!stealBanner) return;
@@ -637,8 +692,8 @@ export default function Game({
   }, [stealBanner]);
 
   useEffect(() => {
-    if (lives <= 0 && !gameOverFired) endGame();
-  }, [lives, gameOverFired, endGame]);
+    if (lives <= 0) endGame();
+  }, [lives, endGame]);
 
   return (
     <div className="relative w-full h-full select-none touch-none">
@@ -657,6 +712,9 @@ export default function Game({
         <div className="panel-wood rounded-lg px-3 py-2 text-sm space-y-0.5">
           <div className="font-display text-lg leading-tight">Score {score}</div>
           <div className="text-sm font-semibold">Streak {streak}x</div>
+          <div className="text-xs text-amber-100/85">
+            Misses {misses}/{missesAllowed}
+          </div>
           {/* Lives as shotgun-shell pips rather than heart emoji */}
           <div className="flex gap-1.5 pt-0.5">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -687,6 +745,29 @@ export default function Game({
               />
             </div>
           </div>
+          {/* Active ability: how much of it is left */}
+          {abilityUntil > 0 && (
+            <div className="panel-wood rounded-lg px-2.5 py-1.5 w-36">
+              <div className="flex justify-between text-[11px] font-semibold leading-none mb-1">
+                <span className="text-amber-300">Active</span>
+                <span className="tabular-nums">
+                  {Math.max(0, (abilityUntil - nowTick) / 1000).toFixed(1)}s
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-black/55 overflow-hidden">
+                <div
+                  className="h-full bg-cyan-300"
+                  style={{
+                    width: `${Math.max(
+                      0,
+                      ((abilityUntil - nowTick) /
+                        (ABILITY_DURATION_MS[character.ability] ?? 1)) * 100
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
           {/* Extra Life spends itself, so it gets a readout rather than a button */}
           {character.ability === "extra-life" ? (
             <div className="panel-wood rounded-lg px-2 py-1 text-xs">
