@@ -43,3 +43,8 @@ next-env.d.ts
 # local build/export artifacts and local data
 *.zip
 /data
+
+# internal working docs (kept locally, not published)
+CLAUDE.md
+AGENTS.md
+PROGRESS.md

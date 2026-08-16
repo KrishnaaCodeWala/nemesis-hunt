@@ -132,8 +132,8 @@ The dog has a drawn body; your image is only his head, so a **square, tightly
 framed** photo works best. He needs two images:
 
 - **normal** — shown when he pops up to mock a missed shot
-- **hit** — shown when you actually shoot him, alongside the "This is who you're
-  hitting btw" line (that text is the `dogHitText` prop on the same lines)
+- **hit** — shown when you actually shoot him, alongside the "who are you tryna
+  hit" line (that text is the `dogHitText` prop on the same lines)
 
 Each mode has its own pair: the standard game uses `krishna-dog-normal.png` /
 `krishna-dog-hit.jpg`, the Gooners set uses `gooners-dog.jpg` for both.
@@ -220,7 +220,8 @@ as files on disk — nothing to add to `public/`, and nothing to edit in the
 config. Use this for one-offs; use `public/assets/` for anything permanent.
 
 Be aware the Sets store is a local JSON file (`data/db.json`) that **will not
-survive a Vercel deploy** — see the Stack notes in `CLAUDE.md`.
+survive a Vercel deploy** — the data layer needs swapping for a hosted
+database before that matters.
 
 ---
 
