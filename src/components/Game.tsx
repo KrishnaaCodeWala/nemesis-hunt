@@ -107,6 +107,16 @@ export default function Game({
   const bulletsRef = useRef<BulletFx[]>([]);
   const puffsRef = useRef<Puff[]>([]);
   const sceneryRef = useRef<Scenery | null>(null);
+  /**
+   * Logical canvas size in CSS pixels, plus the device pixel ratio.
+   *
+   * The canvas backing store is sized w*dpr, but every piece of drawing and
+   * layout code works in CSS pixels — the context carries a dpr transform.
+   * Before this, the backing store was set to the CSS size, so on a phone with
+   * dpr 3 the whole game was rendered at a third of the screen's resolution and
+   * upscaled, which no amount of asset quality could fix.
+   */
+  const viewRef = useRef({ w: 0, h: 0, dpr: 1 });
   const stealBoltRef = useRef<StealBolt | null>(null);
   const dogRef = useRef<DogCameo | null>(null);
   // Where the shotgun is pointing. Starts aimed up-field so the hunter isn't
@@ -252,9 +262,11 @@ export default function Game({
       dogRef.current = {
         // Pops up somewhere across the field, out of the middle where the
         // hunter stands.
-        x: canvas.width * (0.12 + Math.random() * 0.28) + (Math.random() < 0.5 ? 0 : canvas.width * 0.44),
-        groundY: canvas.height * 0.9,
-        scale: Math.min(1.15, Math.max(0.8, canvas.width / 460)),
+        x:
+          viewRef.current.w * (0.12 + Math.random() * 0.28) +
+          (Math.random() < 0.5 ? 0 : viewRef.current.w * 0.44),
+        groundY: viewRef.current.h * 0.9,
+        scale: Math.min(1.15, Math.max(0.8, viewRef.current.w / 460)),
         born: performance.now(),
         duration: 2400,
         quote: variant === "gooners-quote" ? text ?? "" : "",
@@ -372,9 +384,10 @@ export default function Game({
       if (now - lastShotAtRef.current < interval) return;
       lastShotAtRef.current = now;
 
+      // Both the rect and our drawing space are CSS pixels, so this is 1:1
       const rect = canvas.getBoundingClientRect();
-      const x = ((clientX - rect.left) / rect.width) * canvas.width;
-      const y = ((clientY - rect.top) / rect.height) * canvas.height;
+      const x = ((clientX - rect.left) / rect.width) * viewRef.current.w;
+      const y = ((clientY - rect.top) / rect.height) * viewRef.current.h;
 
       const shotPoints = [{ x, y }];
       if (now < doubleBulletsUntilRef.current) {
@@ -384,7 +397,7 @@ export default function Game({
       // Bullets leave the barrel, not the bottom of the screen — same geometry
       // the hunter is drawn with, so the two can't disagree.
       aimRef.current = { x, y };
-      const geom = gunGeometry(canvas.width, canvas.height, x, y);
+      const geom = gunGeometry(viewRef.current.w, viewRef.current.h, x, y);
       for (const point of shotPoints) {
         bulletsRef.current.push({
           x0: geom.muzzleX,
@@ -518,9 +531,14 @@ export default function Game({
       if (!canvas) return;
       const parent = canvas.parentElement;
       if (!parent) return;
-      canvas.width = parent.clientWidth;
-      canvas.height = parent.clientHeight;
-      sceneryRef.current = buildScenery(canvas.width, canvas.height);
+      // Capped at 2: beyond that the pixel count costs more than it shows
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cssW = parent.clientWidth;
+      const cssH = parent.clientHeight;
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      viewRef.current = { w: cssW, h: cssH, dpr };
+      sceneryRef.current = buildScenery(cssW, cssH, 7, timeOfDay, dpr);
     }
     resize();
     window.addEventListener("resize", resize);
@@ -533,6 +551,10 @@ export default function Game({
       if (!canvas2) return;
       const ctx = canvas2.getContext("2d");
       if (!ctx) return;
+      const view = viewRef.current;
+      if (view.w === 0) return;
+      // Re-applied every frame: the drawing code below is written in CSS pixels
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
       const dt = lastFrameRef.current ? (now - lastFrameRef.current) / 1000 : 0;
       lastFrameRef.current = now;
 
@@ -541,11 +563,12 @@ export default function Game({
       let scenery = sceneryRef.current;
       if (
         !scenery ||
-        scenery.w !== canvas2.width ||
-        scenery.h !== canvas2.height ||
+        scenery.w !== view.w ||
+        scenery.h !== view.h ||
+        scenery.dpr !== view.dpr ||
         scenery.time !== timeOfDay
       ) {
-        scenery = buildScenery(canvas2.width, canvas2.height, 7, timeOfDay);
+        scenery = buildScenery(view.w, view.h, 7, timeOfDay, view.dpr);
         sceneryRef.current = scenery;
       }
       drawSceneryBack(ctx, scenery, now);
@@ -561,7 +584,7 @@ export default function Game({
       if (now - lastSpawnRef.current > spawnInterval) {
         lastSpawnRef.current = now;
         if (runtimeNemesesRef.current.filter((n) => !n.dead).length < maxConcurrent) {
-          spawnNemesis(canvas2.width, canvas2.height);
+          spawnNemesis(view.w, view.h);
         }
       }
 
@@ -576,8 +599,8 @@ export default function Game({
             n.triggered = true;
             n.charging = true;
             play(AUDIO.aggressiveAttack, 0.8, { priority: SOUND_PRIORITY.aggressive, maxMs: PRIORITY_SOUND_MS });
-            const dx = canvas2.width / 2 - n.x;
-            const dy = canvas2.height * 0.85 - n.y;
+            const dx = view.w / 2 - n.x;
+            const dy = view.h * 0.85 - n.y;
             const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
             n.vx = (dx / dist) * 260;
             n.vy = (dy / dist) * 260;
@@ -601,7 +624,7 @@ export default function Game({
             stealBoltRef.current = {
               x0: n.x,
               y0: n.y,
-              x1: canvas2.width - 60,
+              x1: view.w - 60,
               y1: 44,
               born: now,
               duration: 1100,
@@ -613,7 +636,7 @@ export default function Game({
           if (n.charging) {
             n.x += n.vx * dt;
             n.y += n.vy * dt;
-            if (n.y > canvas2.height * 0.8) {
+            if (n.y > view.h * 0.8) {
               n.dead = true;
               play(AUDIO.playerHit, 0.9);
               loseLife();
@@ -626,7 +649,7 @@ export default function Game({
             }
           }
 
-          if (n.x < -n.size * 2 || n.x > canvas2.width + n.size * 2) {
+          if (n.x < -n.size * 2 || n.x > view.w + n.size * 2) {
             n.dead = true;
           }
         }
@@ -643,11 +666,11 @@ export default function Game({
       }
 
       // The player, standing in the foreground field
-      const aim = aimRef.current ?? { x: canvas2.width / 2, y: canvas2.height * 0.2 };
-      const geom = gunGeometry(canvas2.width, canvas2.height, aim.x, aim.y);
+      const aim = aimRef.current ?? { x: view.w / 2, y: view.h * 0.2 };
+      const geom = gunGeometry(view.w, view.h, aim.x, aim.y);
       drawHunter(ctx, {
-        w: canvas2.width,
-        h: canvas2.height,
+        w: view.w,
+        h: view.h,
         now,
         face: playerFaceRef.current,
         geom,
@@ -705,7 +728,7 @@ export default function Game({
       // Time stop overlay
       if (timeStopped) {
         ctx.fillStyle = "rgba(147, 197, 253, 0.25)";
-        ctx.fillRect(0, 0, canvas2.width, canvas2.height);
+        ctx.fillRect(0, 0, view.w, view.h);
       }
 
       rafRef.current = requestAnimationFrame(tick);

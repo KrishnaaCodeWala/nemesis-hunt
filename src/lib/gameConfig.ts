@@ -16,7 +16,7 @@ export const CHARACTERS: CharacterDef[] = [
   {
     id: "krishna",
     name: "Krishna",
-    sprite: "/assets/characters/krishna.png",
+    sprite: "/assets/characters/krishna.jpg",
     ability: "time-stop",
     secret: true,
   },
@@ -114,7 +114,7 @@ export const GOONERS_NEMESES: (NemesisDef & { speechBubble: string })[] = [
   {
     type: "buzzkill",
     label: "Buzzkill (Krishna)",
-    sprite: "/assets/gooners/buzzkill-krishna.png",
+    sprite: "/assets/gooners/buzzkill-krishna.jpg",
     speechBubble: "", // laugh track instead
     description: "Gun-Jamming: can randomly disable your shooting.",
   },
@@ -248,7 +248,7 @@ export const AUDIO = {
   miss: "/audio/miss-extralife.mp3",
   aggressiveAttack: "/audio/aggressive-attack.mp3",
   death: "/audio/death.mp3",
-  krishnaLaugh: "/audio/krishna-laugh.opus",
+  krishnaLaugh: "/audio/krishna-laugh.mp3", // mp3, not opus: Safari cannot play bare .opus
   gameStart: "/audio/game-start.wav",
   hitGeneric: "/audio/hit-generic.wav",
   unlock: "/audio/unlock.wav",

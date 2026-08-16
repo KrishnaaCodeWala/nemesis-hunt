@@ -184,8 +184,11 @@ export interface Wildlife {
 }
 
 export interface Scenery {
+  /** Logical (CSS pixel) size — all drawing happens in these units. */
   w: number;
   h: number;
+  /** Device pixel ratio the backdrop was baked at. */
+  dpr: number;
   horizon: number;
   time: TimeOfDay;
   palette: Palette;
@@ -440,12 +443,16 @@ function bakeBackdrop(
   h: number,
   horizon: number,
   rand: () => number,
-  p: Palette
+  p: Palette,
+  dpr: number
 ): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
+  // Baked at device resolution, drawn back at logical size — otherwise the
+  // whole backdrop is a low-res image stretched over a high-res canvas.
+  c.width = Math.round(w * dpr);
+  c.height = Math.round(h * dpr);
   const ctx = c.getContext("2d")!;
+  ctx.scale(dpr, dpr);
 
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
   sky.addColorStop(0, p.skyTop);
@@ -560,12 +567,19 @@ function bakeBackdrop(
 
 // ------------------------------------------------------------------- building
 
-export function buildScenery(w: number, h: number, seed = 7, time: TimeOfDay = "day"): Scenery {
+export function buildScenery(
+  w: number,
+  h: number,
+  seed = 7,
+  time: TimeOfDay = "day",
+  dpr = 1
+): Scenery {
   const horizon = Math.round(h * HORIZON_FRAC);
   const palette = PALETTES[time];
   const empty: Scenery = {
     w,
     h,
+    dpr,
     horizon,
     time,
     palette,
@@ -653,10 +667,11 @@ export function buildScenery(w: number, h: number, seed = 7, time: TimeOfDay = "
   return {
     w,
     h,
+    dpr,
     horizon,
     time,
     palette,
-    backdrop: bakeBackdrop(w, h, horizon, rand, palette),
+    backdrop: bakeBackdrop(w, h, horizon, rand, palette, dpr),
     clouds,
     ferns,
     blades,
@@ -838,7 +853,7 @@ function drawHorse(ctx: CanvasRenderingContext2D, s: number, now: number, phase:
  *  Draw before the actors. */
 export function drawSceneryBack(ctx: CanvasRenderingContext2D, sc: Scenery, now: number) {
   const p = sc.palette;
-  if (sc.backdrop) ctx.drawImage(sc.backdrop, 0, 0);
+  if (sc.backdrop) ctx.drawImage(sc.backdrop, 0, 0, sc.w, sc.h);
 
   for (const c of sc.clouds) {
     const x = ((c.x + (now / 1000) * c.v) % (sc.w + 200)) - 100;

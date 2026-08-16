@@ -27,6 +27,7 @@ export default function Scenery({ time }: { time?: TimeOfDay }) {
   const sceneryRef = useRef<SceneryData | null>(null);
   const currentRef = useRef<TimeOfDay>("day");
   const sweepRef = useRef<CelestialSweep | null>(null);
+  const viewRef = useRef({ w: 0, h: 0, dpr: 1 });
 
   // Start a sweep whenever the requested time changes. The first render just
   // adopts the stored value — no animation for something you didn't just press.
@@ -50,8 +51,12 @@ export default function Scenery({ time }: { time?: TimeOfDay }) {
 
     function resize() {
       if (!canvas) return;
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      // Same device-pixel treatment as the playfield: the backing store is
+      // sized in device pixels, the drawing stays in CSS pixels.
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(window.innerWidth * dpr);
+      canvas.height = Math.round(window.innerHeight * dpr);
+      viewRef.current = { w: window.innerWidth, h: window.innerHeight, dpr };
       sceneryRef.current = null;
     }
     resize();
@@ -64,10 +69,12 @@ export default function Scenery({ time }: { time?: TimeOfDay }) {
         return;
       }
       const ctx = c.getContext("2d");
-      if (!ctx) {
+      const view = viewRef.current;
+      if (!ctx || view.w === 0) {
         raf = requestAnimationFrame(tick);
         return;
       }
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
 
       // Mid-sweep, once the disc covers the screen, commit the new palette
       const sweep = sweepRef.current;
@@ -78,14 +85,20 @@ export default function Scenery({ time }: { time?: TimeOfDay }) {
       if (sweep && now - sweep.born > sweep.duration) sweepRef.current = null;
 
       let sc = sceneryRef.current;
-      if (!sc || sc.w !== c.width || sc.h !== c.height || sc.time !== currentRef.current) {
-        sc = buildScenery(c.width, c.height, 7, currentRef.current);
+      if (
+        !sc ||
+        sc.w !== view.w ||
+        sc.h !== view.h ||
+        sc.dpr !== view.dpr ||
+        sc.time !== currentRef.current
+      ) {
+        sc = buildScenery(view.w, view.h, 7, currentRef.current, view.dpr);
         sceneryRef.current = sc;
       }
 
       drawSceneryBack(ctx, sc, now);
       drawSceneryFront(ctx, sc, now);
-      if (sweepRef.current) drawCelestialSweep(ctx, c.width, c.height, sweepRef.current, now);
+      if (sweepRef.current) drawCelestialSweep(ctx, view.w, view.h, sweepRef.current, now);
 
       raf = requestAnimationFrame(tick);
     }

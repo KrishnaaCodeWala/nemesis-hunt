@@ -271,7 +271,7 @@ function HomeInner() {
           nemeses={activeNemeses}
           isGooners={goonersMode}
           timeOfDay={timeOfDay}
-          dogNormalSrc={goonersMode ? "/assets/dog/gooners-dog.jpg" : "/assets/dog/krishna-dog-normal.png"}
+          dogNormalSrc={goonersMode ? "/assets/dog/gooners-dog.jpg" : "/assets/dog/krishna-dog-normal.jpg"}
           dogHitSrc={goonersMode ? "/assets/dog/gooners-dog.jpg" : "/assets/dog/krishna-dog-hit.jpeg"}
           dogHitText={goonersMode ? "" : "who are you tryna hit"}
           onGameOver={handleGameOver}

@@ -48,3 +48,7 @@ next-env.d.ts
 CLAUDE.md
 AGENTS.md
 PROGRESS.md
+FUTURE-SCOPE.md
+
+# local backup of pre-resize art
+.asset-originals/
