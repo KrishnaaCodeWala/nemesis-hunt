@@ -271,9 +271,10 @@ export const NEMESIS_GENERIC_INFO: Record<NemesisType, { label: string; hint: st
 // Easter egg: tapping the hat on the title board. Drop the image in at this
 // path to arm it — the egg no-ops (silently) if the file isn't there.
 export const JUMPSCARE_IMAGE = "/assets/jumpscare.png";
-// Second, much rarer scare — roughly one hat tap in twenty.
+// Second scare — about a third of hat taps, so it is a coin-toss surprise
+// rather than something most players never see.
 export const JUMPSCARE_RARE_IMAGE = "/assets/jumpscare2.jpeg";
-export const JUMPSCARE_RARE_CHANCE = 0.05;
+export const JUMPSCARE_RARE_CHANCE = 0.35;
 export const JUMPSCARE_SOUND = AUDIO.jumpscare;
 export const JUMPSCARE_RARE_SOUND = AUDIO.jumpscareRare;
 /** Safety net if the audio never loads or the browser blocks playback — the
