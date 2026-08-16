@@ -17,16 +17,23 @@
  * the sabotage cue can't be trampled by the next shot's hit sound.
  */
 export const SOUND_PRIORITY = {
+  /** Shots, hits, misses, the dog, menu clicks, ability activations. */
   normal: 0,
-  /** Sabotage and incoming-charge cues: both warn you about something you must
-   *  react to, so neither may be trampled by ordinary shot/hit feedback. They
-   *  share a tier, so the newer warning still wins over the older one. */
-  steal: 2,
-  attack: 2,
-  /** End of the round. Outranks the warning cues — a charge alarm that's still
-   *  mid-clip must not swallow the death sound, which is exactly what happened
-   *  when `attack` was the top tier. */
-  outcome: 3,
+  /** Buzzkill stealing an ability. */
+  saboteur: 2,
+  /** Beef Enjoyer beginning its charge. */
+  aggressive: 3,
+  /** The laugh — gun-jam, shooting the dog. */
+  laugh: 4,
+  /** Time Stop starting and ending: nothing may talk over it. */
+  timeStop: 5,
+  /**
+   * Not part of the gameplay ladder. The round result and the jumpscare drive
+   * something visual that must not be cut, and the round result in particular
+   * has to be immune to the charge cue that just killed you — a lower tier
+   * there is exactly what made the death sound silent once before.
+   */
+  critical: 6,
 } as const;
 
 export interface PlayOptions {

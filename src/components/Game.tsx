@@ -269,11 +269,11 @@ export default function Game({
       if (gameOverFiredRef.current) return;
       gameOverFiredRef.current = true;
       if (won) {
-        play(AUDIO.roundWin, 1, { priority: SOUND_PRIORITY.outcome });
+        play(AUDIO.roundWin, 1, { priority: SOUND_PRIORITY.critical });
       } else {
         // Loops until the player hits a button on the game-over screen, which
         // calls stopSound() — see the onClickCapture in app/page.tsx.
-        play(AUDIO.death, 0.9, { priority: SOUND_PRIORITY.outcome, loop: true });
+        play(AUDIO.death, 0.9, { priority: SOUND_PRIORITY.critical, loop: true });
       }
       onGameOver({
         score: scoreRef.current,
@@ -327,10 +327,10 @@ export default function Game({
     switch (character.ability) {
       case "time-stop": {
         const ms = ABILITY_DURATION_MS["time-stop"];
-        play(AUDIO.timeStopActivate, 1);
+        play(AUDIO.timeStopActivate, 1, { priority: SOUND_PRIORITY.timeStop });
         timeStopUntilRef.current = now + ms;
         setAbilityUntil(now + ms);
-        setTimeout(() => play(AUDIO.timeStopResume, 1), ms);
+        setTimeout(() => play(AUDIO.timeStopResume, 1, { priority: SOUND_PRIORITY.timeStop }), ms);
         break;
       }
       case "double-bullets":
@@ -397,7 +397,7 @@ export default function Game({
         dog.hit = true;
         dog.hitAt = now;
         dog.duration = Math.max(dog.duration, now - dog.born + 2000); // linger so the line can be read
-        play(AUDIO.krishnaLaugh, 0.9);
+        play(AUDIO.krishnaLaugh, 0.9, { priority: SOUND_PRIORITY.laugh });
         spawnPuffs(puffsRef.current, dog.x, dog.groundY - 60, 6, "dust", now);
         return; // not a miss, and it shouldn't also shoot a bird behind him
       }
@@ -425,7 +425,7 @@ export default function Game({
               if (seen % 3 === 0) triggerDogCameo("gooners-quote", n.def.speechBubble);
             }
             if (isGooners && n.type === "buzzkill" && n.hitsTaken === 1) {
-              play(AUDIO.krishnaLaugh, 1);
+              play(AUDIO.krishnaLaugh, 1, { priority: SOUND_PRIORITY.laugh });
             }
 
             if (n.hitsTaken >= n.hitsRequired) {
@@ -530,7 +530,7 @@ export default function Game({
           if (n.type === "beef-enjoyer" && !n.triggered && ageSec > aggressiveTrigger) {
             n.triggered = true;
             n.charging = true;
-            play(AUDIO.aggressiveAttack, 0.8, { priority: SOUND_PRIORITY.attack, maxMs: PRIORITY_SOUND_MS });
+            play(AUDIO.aggressiveAttack, 0.8, { priority: SOUND_PRIORITY.aggressive, maxMs: PRIORITY_SOUND_MS });
             const dx = canvas2.width / 2 - n.x;
             const dy = canvas2.height * 0.85 - n.y;
             const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
@@ -548,9 +548,9 @@ export default function Game({
               // Gun-Jamming: randomly disable shooting entirely for a bit
               jam = true;
               gunJammedUntilRef.current = now + 1500 + Math.random() * 1500;
-              play(AUDIO.krishnaLaugh, 1, { priority: SOUND_PRIORITY.steal, maxMs: PRIORITY_SOUND_MS });
+              play(AUDIO.krishnaLaugh, 1, { priority: SOUND_PRIORITY.laugh, maxMs: PRIORITY_SOUND_MS });
             } else {
-              play(AUDIO.abilityGeneric, 0.8, { priority: SOUND_PRIORITY.steal, maxMs: PRIORITY_SOUND_MS });
+              play(AUDIO.abilityGeneric, 0.8, { priority: SOUND_PRIORITY.saboteur, maxMs: PRIORITY_SOUND_MS });
             }
             // Show the theft: a bolt from the bird up to the ability HUD
             stealBoltRef.current = {

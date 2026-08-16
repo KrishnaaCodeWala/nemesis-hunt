@@ -47,7 +47,7 @@ function Jumpscare({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     playSound(rare ? JUMPSCARE_RARE_SOUND : JUMPSCARE_SOUND, 1, {
-      priority: SOUND_PRIORITY.outcome,
+      priority: SOUND_PRIORITY.critical,
       onEnded: onDone,
     });
     const t = setTimeout(onDone, JUMPSCARE_MAX_MS);
