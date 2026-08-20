@@ -18,7 +18,8 @@ import {
   NEMESIS_SLOT_ORDER,
   UNLOCK_POEM,
 } from "@/lib/gameConfig";
-import { AbilityType, CharacterDef, Difficulty, NemesisDef, Set as GameSet } from "@/lib/types";
+import { api } from "@/lib/api";
+import { AbilityType, CharacterDef, Difficulty, NemesisDef } from "@/lib/types";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { SOUND_PRIORITY, playSound, stopSound } from "@/lib/audio";
@@ -140,36 +141,48 @@ function HomeInner() {
   const [timeOfDay, changeTime] = useTimeOfDay();
 
   useEffect(() => {
-    fetch("/api/unlocks")
-      .then((r) => r.json())
-      .then((d) => {
+    api.unlocks
+      .get()
+      .then((state) => {
         setUnlocks((prev) => {
-          if ((d.state.krishnaUnlocked && !prev.krishnaUnlocked) || (d.state.goonersUnlocked && !prev.goonersUnlocked)) {
+          if ((state.krishnaUnlocked && !prev.krishnaUnlocked) || (state.goonersUnlocked && !prev.goonersUnlocked)) {
             playSound(AUDIO.unlock, 0.8);
           }
-          return d.state;
+          return state;
         });
       })
       .catch(() => {});
-    fetch("/api/player")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.name) {
-          setPlayerName(d.name);
+    api.player
+      .get()
+      .then((p) => {
+        if (p.name) {
+          setPlayerName(p.name);
           setNameSaved(true);
         }
       })
       .catch(() => {});
   }, []);
 
+  const startGame = useCallback((char: CharacterDef, diff: Difficulty, gooners: boolean) => {
+    setSelectedCharacter(char);
+    setDifficulty(diff);
+    setGoonersMode(gooners);
+    if (gooners) setActiveNemeses(GOONERS_NEMESES);
+    else if (!goonersMode) setActiveNemeses((prev) => (prev.length ? prev : DEFAULT_NEMESES));
+    setLastResult(null);
+    setStage("playing");
+    playSound(AUDIO.gameStart, 0.5);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Play a set directly via /?setId=xxx (from the Sets page "Play" link)
   useEffect(() => {
     const setId = searchParams.get("setId");
     if (!setId) return;
-    fetch("/api/sets")
-      .then((r) => r.json())
-      .then((d) => {
-        const set: GameSet | undefined = d.sets.find((s: GameSet) => s.id === setId);
+    api.sets
+      .list()
+      .then((sets) => {
+        const set = sets.find((s) => s.id === setId);
         if (!set) return;
         const character = CHARACTERS.find((c) => c.id === set.characterId) ?? CHARACTERS[0];
         const nemeses = NEMESIS_SLOT_ORDER.map((type) => {
@@ -187,11 +200,7 @@ function HomeInner() {
 
   const savePlayerName = useCallback(async () => {
     if (!playerName.trim()) return;
-    await fetch("/api/player", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: playerName.trim() }),
-    });
+    await api.player.setName(playerName.trim());
     setNameSaved(true);
   }, [playerName]);
 
@@ -199,50 +208,26 @@ function HomeInner() {
     ? [...CHARACTERS.filter((c) => !c.secret), customCharacter, ...CHARACTERS.filter((c) => c.secret)]
     : CHARACTERS;
 
-  const startGame = useCallback((char: CharacterDef, diff: Difficulty, gooners: boolean) => {
-    setSelectedCharacter(char);
-    setDifficulty(diff);
-    setGoonersMode(gooners);
-    if (gooners) setActiveNemeses(GOONERS_NEMESES);
-    else if (!goonersMode) setActiveNemeses((prev) => (prev.length ? prev : DEFAULT_NEMESES));
-    setLastResult(null);
-    setStage("playing");
-    playSound(AUDIO.gameStart, 0.5);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const handleGameOver = useCallback(
     async (result: { score: number; streak: number; kills: number; seconds: number; won: boolean }) => {
       setLastResult(result);
       setStage("gameover");
 
       if (difficulty === "normal" && !goonersMode) {
-        await fetch("/api/unlocks", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "streak", difficulty: "normal", value: result.streak }),
-        }).catch(() => {});
+        await api.unlocks
+          .record({ type: "streak", difficulty: "normal", value: result.streak })
+          .catch(() => {});
       }
 
       if (result.score === 0) {
-        await fetch("/api/unlocks", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "gesture" }),
-        }).catch(() => {});
+        await api.unlocks.record({ type: "gesture" }).catch(() => {});
       } else {
-        await fetch("/api/unlocks", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "reset-gesture" }),
-        }).catch(() => {});
+        await api.unlocks.record({ type: "reset-gesture" }).catch(() => {});
       }
 
       if (selectedCharacter) {
-        await fetch("/api/scores", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        await api.scores
+          .submit({
             score: result.score,
             streak: result.streak,
             kills: result.kills,
@@ -250,14 +235,11 @@ function HomeInner() {
             difficulty,
             characterId: selectedCharacter.id,
             playerName: playerName || "Anonymous",
-          }),
-        }).catch(() => {});
+          })
+          .catch(() => {});
       }
 
-      fetch("/api/unlocks")
-        .then((r) => r.json())
-        .then((d) => setUnlocks(d.state))
-        .catch(() => {});
+      api.unlocks.get().then(setUnlocks).catch(() => {});
     },
     [difficulty, goonersMode, selectedCharacter, playerName]
   );

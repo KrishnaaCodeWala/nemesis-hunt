@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Scenery from "@/components/Scenery";
+import { api } from "@/lib/api";
 import { LEADERBOARD_LIMIT } from "@/lib/gameConfig";
 import { ScoreEntry } from "@/lib/types";
 
@@ -29,11 +30,11 @@ export default function Leaderboard() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/scores?difficulty=${tab}&limit=${LEADERBOARD_LIMIT}`)
-      .then((r) => r.json())
-      .then((d) => {
+    api.scores
+      .list(tab, LEADERBOARD_LIMIT)
+      .then((rows) => {
         if (cancelled) return; // a later tab click already won
-        setScores(d.scores);
+        setScores(rows);
         setLoadedTab(tab);
       })
       .catch(() => {});
@@ -44,9 +45,9 @@ export default function Leaderboard() {
 
   // Used only to highlight your own rows in the global board
   useEffect(() => {
-    fetch("/api/player")
-      .then((r) => r.json())
-      .then((d) => setMe(d.name ?? null))
+    api.player
+      .get()
+      .then((p) => setMe(p.name))
       .catch(() => {});
   }, []);
 

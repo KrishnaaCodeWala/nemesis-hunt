@@ -308,7 +308,6 @@ export const JUMPSCARE_MAX_MS = 8000;
 
 export const UNLOCK_STREAK_TARGET = 50;
 export const START_END_GESTURE_TARGET = 5;
-export const SEGREGATION_STREAK_TARGET = 10;
 
 export const UNLOCK_POEM = `Fifty strikes, one unbroken thread,
 or open and close the door instead—

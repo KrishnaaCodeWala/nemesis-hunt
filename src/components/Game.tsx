@@ -20,7 +20,7 @@ import {
   PRIORITY_SOUND_MS,
   WIN_CONDITIONS,
 } from "@/lib/gameConfig";
-import { AbilityType, CharacterDef, Difficulty, NemesisDef, NemesisType } from "@/lib/types";
+import { CharacterDef, Difficulty, NemesisDef, NemesisType } from "@/lib/types";
 import {
   Scenery,
   TimeOfDay,
@@ -142,7 +142,6 @@ export default function Game({
   const hitCounterRef = useRef(0); // every Nth hit triggers a dog quote
   const floatersRef = useRef<{ x: number; y: number; text: string; born: number }[]>([]);
   const extraLifeUsedRef = useRef(false);
-  const stolenAbilityUntilRef = useRef(0);
   const killCountRef = useRef(0);
   const startedAtRef = useRef(0);
   const wonRef = useRef(false);
@@ -165,9 +164,15 @@ export default function Game({
   const livesRef = useRef(lives);
   const scoreRef = useRef(score);
   const streakRef = useRef(streak);
-  livesRef.current = lives;
-  scoreRef.current = score;
-  streakRef.current = streak;
+  // Mirrored for the animation loop, which closes over these once and would
+  // otherwise read the values from the frame it was created on. Assigning during
+  // render breaks React's concurrent guarantees; the loop runs after commit, so
+  // an effect is both legal and in time.
+  useEffect(() => {
+    livesRef.current = lives;
+    scoreRef.current = score;
+    streakRef.current = streak;
+  }, [lives, score, streak]);
 
   const speedMult = DIFFICULTY_SPEED[difficulty];
   const aggressiveTrigger = AGGRESSIVE_TRIGGER_SECONDS[difficulty];

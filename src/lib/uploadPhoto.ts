@@ -17,6 +17,8 @@
  * shareable until it's re-saved with storage available.
  */
 
+import { api } from "./api";
+
 const TARGET_PX = 512;
 const JPEG_QUALITY = 0.82;
 
@@ -69,21 +71,12 @@ export async function uploadPhoto(file: File): Promise<UploadResult> {
   if (!blob) throw new Error("could not encode image");
 
   try {
-    const form = new FormData();
-    form.append("file", new File([blob], "nemesis.jpg", { type: "image/jpeg" }));
-    // Timeout, so a stalled upload on a bad mobile connection can't leave the
-    // Save button disabled forever — it falls back to a local copy instead.
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      body: form,
-      signal: AbortSignal.timeout(30000),
-    });
-    if (res.ok) {
-      const { url } = await res.json();
-      if (url) return { sprite: url, stored: true };
-    }
+    const jpeg = new File([blob], "nemesis.jpg", { type: "image/jpeg" });
+    const url = await api.uploads.photo(jpeg);
+    if (url) return { sprite: url, stored: true };
   } catch {
-    // fall through to the local copy
+    // Storage unconfigured, rejected, or too slow — fall through to the local
+    // copy rather than failing the upload outright.
   }
 
   return { sprite: canvas.toDataURL("image/jpeg", JPEG_QUALITY), stored: false };

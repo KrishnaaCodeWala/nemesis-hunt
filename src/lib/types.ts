@@ -40,6 +40,8 @@ export interface Set {
   customNemeses?: CustomNemesis[];
   createdAt: string;
   special?: "gooners";
+  /** Minted on first save and never changed after. */
+  shareCode?: string;
 }
 
 export interface CustomNemesis {

@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # next build never looks inside public/, so a sprite path that resolves on
+      # Windows and 404s on Vercel's case-sensitive filesystem needs its own check.
+      - run: npm run check-assets
+      - run: npm run build

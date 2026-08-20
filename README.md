@@ -96,10 +96,11 @@ is readable on its own:
 | `src/lib/hunter.ts` | The player figure, gun geometry, bullets and smoke |
 | `src/lib/dog.ts` | The dog cameo |
 | `src/lib/audio.ts` | Single-channel audio with a priority hierarchy |
-| `src/lib/db.ts` | The only file that knows where data lives |
+| `src/lib/db.ts` | The only file that knows where data lives (server side) |
+| `src/lib/api.ts` | The only file that knows the API's URLs and shapes (browser side) |
 | `src/lib/gameConfig.ts` | Every tunable number in the game |
 
-Two design points worth knowing before changing things:
+Three design points worth knowing before changing things:
 
 - **Scenery is seeded and baked.** Static layers are drawn once into an
   offscreen canvas per size/time-of-day change and blitted each frame; only
@@ -108,6 +109,21 @@ Two design points worth knowing before changing things:
 - **One sound plays at a time**, with an explicit hierarchy: Time Stop > laugh >
   aggressive charge > saboteur > everything else. Lower tiers are dropped rather
   than queued, because a cue arriving two seconds late is worse than no cue.
+- **No component calls `fetch` directly.** Every request goes through
+  `src/lib/api.ts`, which owns the URLs, unwraps the `{ scores }` / `{ sets }` /
+  `{ state }` envelopes and throws `ApiError` (carrying status and body) on a
+  non-2xx. Most callers deliberately swallow that — a failed unlock sync must
+  never break a round — but that's the call site's choice, not the client's.
+
+### Checks
+
+`npm run lint`, `npm run typecheck`, `npm run check-assets` and `npm run build`
+all run on every push and pull request (`.github/workflows/ci.yml`).
+
+`check-assets` exists because neither tsc nor `next build` looks inside
+`public/` — an asset path is just a string. It resolves every `/assets/...` and
+`/audio/...` reference in `src/` against the real files, case-exactly, which is
+the one class of break that passes locally on Windows and 404s on Vercel.
 
 ---
 

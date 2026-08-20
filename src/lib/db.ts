@@ -99,7 +99,7 @@ type SetRow = {
   created_at: string;
 };
 
-function rowToSet(r: SetRow): Set & { shareCode?: string } {
+function rowToSet(r: SetRow): Set {
   return {
     id: r.id,
     ownerId: r.owner_id,
@@ -207,7 +207,7 @@ async function removePhotos(sprites: string[]) {
 
 /* ------------------------------------------------------------------- sets */
 
-export async function saveSet(set: Set): Promise<Set & { shareCode?: string }> {
+export async function saveSet(set: Set): Promise<Set> {
   const sb = getSupabase();
   if (sb) {
     await ensurePlayer(set.ownerId);

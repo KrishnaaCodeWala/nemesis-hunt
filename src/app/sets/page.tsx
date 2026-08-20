@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Scenery from "@/components/Scenery";
+import { ApiError, api } from "@/lib/api";
 import { CustomNemesis, Set } from "@/lib/types";
 import { CHARACTERS, NEMESIS_SLOT_ORDER, NEMESIS_GENERIC_INFO } from "@/lib/gameConfig";
 import { uploadPhoto } from "@/lib/uploadPhoto";
@@ -21,9 +22,9 @@ export default function SetsPage() {
   const busy = uploadingNow || saving;
 
   const load = () => {
-    fetch("/api/sets")
-      .then((r) => r.json())
-      .then((d) => setSets(d.sets))
+    api.sets
+      .list()
+      .then(setSets)
       .catch(() => {});
   };
 
@@ -69,31 +70,28 @@ export default function SetsPage() {
     setSaving(true);
     setNotice(null);
     try {
-      const res = await fetch("/api/sets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, characterId, difficulty, customNemeses }),
-      });
-      if (!res.ok) {
-        const body = await res.text();
-        setNotice(`Could not save: ${res.status}. ${body.slice(0, 120)}`);
-        return;
-      }
-      const { set } = await res.json();
+      const set = await api.sets.save({ name, characterId, difficulty, customNemeses });
       setNotice(set?.shareCode ? `Saved. Share code: ${set.shareCode}` : "Saved.");
       setName("");
       setSlots({});
       load();
-    } catch {
-      setNotice("Could not reach the server. Check your connection and try again.");
+    } catch (err) {
+      setNotice(
+        err instanceof ApiError
+          ? `Could not save: ${err.status}. ${err.body.slice(0, 120)}`
+          : "Could not reach the server. Check your connection and try again."
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const removeSet = async (id: string) => {
-    const res = await fetch(`/api/sets?id=${id}`, { method: "DELETE" });
-    if (!res.ok) setNotice("Could not delete that Set.");
+    try {
+      await api.sets.remove(id);
+    } catch {
+      setNotice("Could not delete that Set.");
+    }
     load();
   };
 
